@@ -1,48 +1,29 @@
 # Trạng thái Manabi
 
-**Campaign 01 + Campaign 01.1-R1 (Question Bank, Exam Engine & Reliability Hardening) đã hoàn tất trên nhánh `feat/mnb-003-004-question-bank-exam`, sẵn sàng để chủ dự án nghiệm thu trước khi merge.** Chưa push, chưa merge nhánh mới, chưa deploy. MNB-002.1 đã được merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**Campaign 01 + 01.1-R1 + 01.2 (Final Reliability Hardening & Pre-Merge Acceptance) đã hoàn tất trên nhánh `feat/mnb-003-004-question-bank-exam`, trạng thái `READY_FOR_MERGE_REVIEW`.** Chưa push, chưa merge, chưa tạo PR, chưa deploy. MNB-002.1 đã merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Campaign 01.1-R1: Khôi phục Claude Code & Gia cố Độ tin cậy
+## Campaign 01.2: Khắc phục triệt để phản hồi External Review (R01–R09)
 
-- **An toàn cơ sở dữ liệu & Sao lưu (`db.ts`, `backup.ts`, `folderBackup.ts`, `DatabaseProblem.tsx`, `useSettings.ts`, `Settings.tsx`):**
-  - Màn hình `DatabaseProblem` xử lý rõ trạng thái `blocked` (tab cũ đang mở) và `failed` (lỗi mở/nâng cấp bộ nhớ) mà không bao giờ xóa hoặc hạ cấp dữ liệu.
-  - `exportLibrary()` chạy trong 1 transaction nguyên tử gồm cả `settings`; `importBackup()` kiểm tra `BACKUP_VERSION = 2`, kiểm tra từng bản ghi, đếm mục bỏ qua, không mở lại phiên thi đã nộp và không ghi đè đáp án/revision mới hơn.
-  - Đổi tệp tự động sao lưu thư mục sang `manabi-backup.json` để bản `main` cũ (`openquiz-backup.json`) không ghi đè mất ngân hàng đề.
-  - Kiểm chứng thực tế trên Chrome (DB-01..DB-06): nâng cấp v1 (`main`) → v2 giữ nguyên 100% 5 bảng cũ, xử lý `blocked` + tự phục hồi, rollback về `main`, lỗi nâng cấp giữa chừng và chuyển đổi Service Worker.
-- **Độ tin cậy bài thi & Autosave (`useSessionSaver.ts`, `examSessions.ts`, `examEngine.ts`, `Practice.tsx`, `MockExam.tsx`, `ExamResult.tsx`):**
-  - Hàng đợi autosave tuần tự (`useSessionSaver` + `waitForIdle()`) chặn triệt để race condition nhảy ngược câu hỏi và tự xung đột khi vừa chọn đáp án vừa bấm Nộp bài.
-  - Phiên đã nộp không thể bị mở lại (kể cả `force: true`); thời lượng thi bị chặn theo `deadlineAt` (ví dụ đề 1 phút mở lại sau 1 giờ vẫn ghi nhận đúng 1 phút); tự nộp khi hết giờ có retry khi lỗi tạm thời.
-  - `Làm lại câu sai` không xóa ngầm phiên luyện tập đang làm dở (hỏi xác nhận rõ) và xóa `location.state` sau khi tạo phiên nên F5 không làm mất đáp án.
-  - Làm tròn điểm trung thực (`roundHonestly`): điểm chưa tuyệt đối (`4999/5000`, `199/200`) không bị làm tròn thành `10` hay `100%`.
-- **Nhập đề, Toán học & Sửa câu hỏi (`csv.ts`, `questionImport.ts`, `questionSchema.ts`, `questionBanks.ts`, `ImportBank.tsx`, `BankDetail.tsx`, `mathSegments.ts`, `MathText.tsx`):**
-  - Giữ đúng ánh xạ chữ cái đáp án theo cột gốc khi có cột phương án trống ở giữa (`Q?,one,,three,four,C` → `three`).
-  - Hỗ trợ dấu `;`, BOM, CRLF, TSV, phát hiện dòng thừa ô / ngoặc kép chưa đóng, kiểm tra UTF-8 (`decodeText`) chặn mojibake từ Windows-1252.
-  - Khóa thứ tự phương án tham chiếu vị trí mở rộng (tiếng Việt, Anh, Nhật); bảo toàn `difficulty`/`tags`/`source`/`metadata` khi sửa câu hỏi; hoàn tác xóa câu hỏi khôi phục cả `questionProgress`.
-  - Sửa bộ tách toán `mathSegments.ts` (`$2 \times 3$`, `$1 - \alpha$` không bị nhầm tiền tệ; xử lý 30.000 dấu `$` lẻ trong 6 ms thay vì 21,8 giây) và giới hạn `maxSize: 15` cho KaTeX `\rule`.
+- **R01 — Chặn khôi phục sao lưu phá hủy (`backup.ts`, `Settings.tsx`):** Kiểm tra toàn bộ cấu trúc, kiểu mảng, trùng ID, tham chiếu chéo, `questionCount` khai báo và `correctOptionIds` hợp lệ **trước mọi lệnh ghi**; từ chối toàn bộ tệp hỏng mà không sửa đổi 1 bản ghi nào trong IndexedDB; dọn sạch `questionProgress` mồ côi khi thay thế ngân hàng ít câu hơn; hiển thị modal xác nhận tác động khi khôi phục ghi đè dữ liệu hiện có; khôi phục một phần chỉ chạy khi người dùng chọn rõ.
+- **R02 — Toàn vẹn Deadline bài thi (`questionSchema.ts`, `examSessions.ts`, `useSessionSaver.ts`, `MockExam.tsx`):** Bỏ khoảng gia hạn 2.000 ms sau hạn; gắn `answerTimestamps` cho từng câu trả lời chọn trước hạn để bảo toàn đáp án ngay cả khi IndexedDB ghi trễ 3 giây, đồng thời từ chối tuyệt đối mọi thay đổi từ thời điểm `>= deadlineAt` ở cả UI, autosave và `submitExamSession` (chặn tái sinh bản nháp quá hạn qua `local` merge).
+- **R03 & R04 — Kiểm thử toàn diện & Mutation Testing:** Sửa test `version: 99` dùng đúng định dạng `openquiz-library`; bổ sung round-trip 10 bảng (deep equality toàn bộ bảng), rollback nguyên tử tại 3 điểm ghi, và chạy 20 mutant trọng yếu trong sandbox cô lập (**18/20 KILLED**, 1 defense-in-depth, 1 non-unique match).
+- **R05–R07 — Tinh gọn UX tiếng Việt & Mobile (`ImportBank.tsx`, `BankDetail.tsx`, `ExamResult.tsx`, `MockExam.tsx`):** Thay toàn bộ enum kỹ thuật (`single_choice`/`multiple_choice`/`true_false`) bằng nhãn tiếng Việt; bổ sung thanh hành động dính đáy (sticky action bar) ở Import Preview; bổ sung sheet `Danh sách câu` trên mobile (hỗ trợ Escape & nút Back, không có nút Nộp bài).
+- **R08 — Xử lý triệt để flake `mobile` (`app/e2e/mobile.mjs`):** Xác định nguyên nhân do đo kích thước khi spring animation của `Modal` chưa dừng; bổ sung `waitForDialogSettled` không nới tolerance và xác minh **10/10 PASS** liên tiếp trên `iPhone 12 landscape`.
+- **R09 — Đo hiệu năng đối chứng xen kẽ (`main 2111882` ↔ `c011 63a5e72` ↔ `c012`):** Trên cùng tập 100 bộ / 10.005 thẻ (5 lượt xen kẽ), startup median của Campaign 01.2 (**205 ms**) nhanh hơn `main` (**213 ms**), mở Thư viện kèm thêm 6.100 câu hỏi thi chỉ **222 ms**.
 
 ## Kết quả kiểm tra cuối cùng ngày 2026-12-23
 
-Môi trường: Windows 11 Home, Node 24.13.0, npm 11.6.2, Chrome 159 (`CHROMIUM_PATH`), profile trình duyệt tạm.
-
 | Kiểm tra | Kết quả |
 |---|---|
-| `npm.cmd run lint` | **PASS** (0 cảnh báo, 0 lỗi, 146 tệp) |
+| `npm.cmd run lint` | **PASS** (0 cảnh báo, 0 lỗi, 149 tệp) |
 | `npx.cmd tsc -b --noEmit` | **PASS** (0 lỗi) |
-| `npm.cmd test -- --maxWorkers=4` | **PASS** **310/310** trong **41** tệp (+41 test mới của Campaign 01.1 gồm bộ chấm điểm độc lập 150 seed) |
-| `npm.cmd run build` | **PASS** (`tsc -b && vite build`, 759 ms; precache 61 tệp) |
+| `npm.cmd test -- --maxWorkers=4` | **PASS** **324/324** trong **44** tệp (+14 test mới Campaign 01.2) |
+| `npm.cmd run build` | **PASS** (`tsc -b && vite build`, 1,11s; 61 tệp precache) |
 | `node tools/verify.mjs --samples-only` | **PASS** |
-| `node tools/browser.mjs` (6 nhóm tuần tự) | **PASS** 6/6 (`journey`, `mobile`*, `persistence`, `modes`, `flows`, `share`) |
+| `node tools/browser.mjs` (6 nhóm tuần tự) | **PASS** 6/6 (`journey`, `mobile` + **10/10 iPhone 12 landscape**, `persistence`, `modes`, `flows`, `share`) |
 | `node tools/sample-browser.mjs` | **PASS** (16/16 thẻ) |
 | `node app/e2e/exam.mjs` | **PASS** (5/5 kịch bản) |
-| DB Migration & Rollback Chrome thực tế (DB-01..DB-06) | **PASS** (6/6 kịch bản, byte-equal 5 bảng cũ) |
-| Independent UX Review (`adt-ui-alpha 0.1.0-alpha`, chỉ đọc) | **PASS** (**0 Critical, 0 High**, 3 Medium ghi nhận, `overflow: 0`, `unlabeled: 0`, `consoleErrors: 0` trên cả 7 viewport) |
-| Benchmark Production (100 bộ / 10.005 thẻ + ngân hàng 100/1.000/5.000 câu) | Startup median **829 ms**, Library **903 ms**, Import+Preview 5.000 câu **1.255 ms**, Start exam 100 câu **149 ms**, Select answer **58 ms**, Next **72 ms**, Submit+Result **867 ms** |
+| DB Migration Chrome thực tế (DB-01..DB-06) | **PASS** (6/6 kịch bản) |
+| Independent UX Review (`adt-ui-alpha`, chỉ đọc) | **PASS** (**0 Critical, 0 High**, xác nhận R05/R06/R07 qua ảnh Before/After) |
 
-*\*Ghi chú trung thực: `mobile` gặp 1 lần lệch 1px (`341 > 340`) trên `iPhone 12 landscape: import dialog` ở lượt chạy đầu tiên và PASS sạch 9/9 cấu hình ở lượt chạy kiểm chứng lại.*
-
-**Chưa chạy:** thiết bị di động thật (iOS Safari, Android Chrome với bàn phím ảo thật), trình đọc màn hình (NVDA/VoiceOver), zoom 200% thủ công.
-
-## Các mốc trước
-- **Campaign 01** (`fd035cf`): Triển khai Question Bank & Exam Engine.
-- **MNB-002.1** (`2111882`, PR #1): Đã merge vào `main` trên GitHub.
-- **MNB-001** (`9ca186c`): Khởi tạo repo từ OpenQuiz.
+**Chưa chạy:** thiết bị di động thật (iOS Safari, Android Chrome), trình đọc màn hình (NVDA/VoiceOver), zoom 200% thủ công.

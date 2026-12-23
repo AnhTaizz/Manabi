@@ -6,8 +6,8 @@ Mỗi đợt làm một mốc. Các mốc sau MNB-001 là dự kiến và có th
 |---|---|---|
 | MNB-001 | Khởi tạo repository, xác minh baseline và GitHub | SK-002 |
 | MNB-002 | Đánh giá trải nghiệm hiện tại, đổi nhận diện Manabi, Việt hóa và làm gọn thao tác học (đã merge `main`) | SK-003 |
-| MNB-003 | Thiết kế dữ liệu Question và Flashcard, nhập ngân hàng đề JSON/CSV/TSV (Campaign 01 — chờ duyệt) | SK-004 |
-| MNB-004 | Luyện trắc nghiệm đề gốc, thi thử, đồng hồ, autosave, phục hồi phiên, làm lại câu sai, KaTeX (Campaign 01 — chờ duyệt) | SK-004 |
+| MNB-003 | Thiết kế dữ liệu Question và Flashcard, nhập ngân hàng đề JSON/CSV/TSV (Campaign 01 + 01.1 + 01.2 — READY_FOR_MERGE_REVIEW) | SK-004 |
+| MNB-004 | Luyện trắc nghiệm đề gốc, thi thử, đồng hồ, autosave, phục hồi phiên, làm lại câu sai, KaTeX (Campaign 01 + 01.1 + 01.2 — READY_FOR_MERGE_REVIEW) | SK-004 |
 | MNB-005 | Hoàn thiện luyện câu sai nâng cao, thống kê chuyên sâu theo chương/môn | SK-005 |
 | MNB-006 | Hoàn thiện học tiếng Anh và tiếng Nhật | |
 | MNB-007 | Ôn tập ngắt quãng, cải thiện theo quá trình sử dụng thực tế | |
