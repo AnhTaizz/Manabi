@@ -1,0 +1,112 @@
+{
+  "format": "manabi-question-bank",
+  "schemaVersion": 1,
+  "id": "manabi-sample-bank-v1",
+  "title": "Ngân hàng đề mẫu Manabi v1 (CNTT · Toán · Ngoại ngữ)",
+  "description": "Bộ câu hỏi mẫu kiểm chứng đầy đủ single_choice, multiple_choice, true_false, công thức KaTeX và khóa thứ tự phương án.",
+  "subject": "Tổng hợp CNTT",
+  "tags": ["SQL", "Toán", "Xử lý ảnh", "Tiếng Nhật"],
+  "questions": [
+    {
+      "id": "q1",
+      "originalIndex": 1,
+      "type": "single_choice",
+      "prompt": "Trong Pentaho Data Integration, công cụ dòng lệnh nào dùng để chạy Job?",
+      "options": [
+        { "id": "opt-0", "content": "Spoon" },
+        { "id": "opt-1", "content": "Kitchen" },
+        { "id": "opt-2", "content": "Pan" },
+        { "id": "opt-3", "content": "Carte" }
+      ],
+      "correctOptionIds": ["opt-1"],
+      "explanation": "Kitchen chạy Job (.kjb). Pan chạy Transformation (.ktr).",
+      "chapter": "Chương 1: Data Engineering",
+      "difficulty": "easy",
+      "tags": ["etl", "pentaho"]
+    },
+    {
+      "id": "q2",
+      "originalIndex": 2,
+      "type": "multiple_choice",
+      "prompt": "Chọn TẤT CẢ các mệnh đề/hàm thuộc nhóm tổng hợp hoặc lọc nhóm trong SQL:",
+      "options": [
+        { "id": "opt-0", "content": "GROUP BY" },
+        { "id": "opt-1", "content": "HAVING" },
+        { "id": "opt-2", "content": "COUNT(*)" },
+        { "id": "opt-3", "content": "CREATE INDEX" }
+      ],
+      "correctOptionIds": ["opt-0", "opt-1", "opt-2"],
+      "explanation": "GROUP BY, HAVING và COUNT(*) dùng cho tổng hợp nhóm; CREATE INDEX thuộc DDL.",
+      "chapter": "Chương 1: Data Engineering",
+      "difficulty": "medium",
+      "tags": ["sql"]
+    },
+    {
+      "id": "q3",
+      "originalIndex": 3,
+      "type": "true_false",
+      "prompt": "Đúng hay Sai: Độ lệch chuẩn mẫu $s = \\sqrt{\\frac{1}{n-1}\\sum_{i=1}^{n}(x_i - \\bar{x})^2}$ luôn không âm.",
+      "options": [
+        { "id": "opt-0", "content": "Đúng" },
+        { "id": "opt-1", "content": "Sai" }
+      ],
+      "correctOptionIds": ["opt-0"],
+      "explanation": "Căn bậc hai số học của tổng bình phương chia $(n-1)$ luôn $\\ge 0$.",
+      "chapter": "Chương 2: Xác suất & Toán",
+      "difficulty": "easy",
+      "tags": ["math", "probability"]
+    },
+    {
+      "id": "q4",
+      "originalIndex": 4,
+      "type": "single_choice",
+      "prompt": "Theo định lý Bayes, xác suất có điều kiện $P(A \\mid B)$ được tính bằng công thức nào?",
+      "options": [
+        { "id": "opt-0", "content": "$\\frac{P(B \\mid A) P(A)}{P(B)}$" },
+        { "id": "opt-1", "content": "$P(A) + P(B)$" },
+        { "id": "opt-2", "content": "$\\frac{P(A)}{P(B \\mid A)}$" },
+        { "id": "opt-3", "content": "$P(A) \\cdot P(B)$" }
+      ],
+      "correctOptionIds": ["opt-0"],
+      "explanation": "Với $P(B) > 0$, ta có $$P(A \\mid B) = \\frac{P(B \\mid A) P(A)}{P(B)}$$",
+      "chapter": "Chương 2: Xác suất & Toán",
+      "difficulty": "medium",
+      "tags": ["probability"]
+    },
+    {
+      "id": "q5",
+      "originalIndex": 5,
+      "type": "single_choice",
+      "prompt": "Trong xử lý ảnh, tích chập 2D rời rạc với kernel $K$ kích thước $(2k+1)\\times(2k+1)$ có biểu thức chuẩn nào?\nMa trận lọc trung bình $3\\times 3$: $$K = \\frac{1}{9}\\begin{pmatrix}1 & 1 & 1\\\\1 & 1 & 1\\\\1 & 1 & 1\\end{pmatrix}$$",
+      "options": [
+        { "id": "opt-0", "content": "$(I * K)(x, y) = \\sum_{u=-k}^{k}\\sum_{v=-k}^{k} I(x-u, y-v) K(u, v)$" },
+        { "id": "opt-1", "content": "$(I * K)(x, y) = I(x, y) + K(x, y)$" },
+        { "id": "opt-2", "content": "$(I * K)(x, y) = \\max_{u,v} I(u, v)$" },
+        { "id": "opt-3", "content": "$(I * K)(x, y) = \\det(K)$" }
+      ],
+      "correctOptionIds": ["opt-0"],
+      "explanation": "Tích chập 2D trượt kernel $K$ trên ảnh $I$ và lấy tổng tích các phần tử tương ứng.",
+      "chapter": "Chương 2: Xác suất & Toán",
+      "difficulty": "hard",
+      "tags": ["image-processing"]
+    },
+    {
+      "id": "q6",
+      "originalIndex": 6,
+      "type": "single_choice",
+      "prompt": "Từ tiếng Nhật 「図書館 (としょかん)」 có nghĩa là gì?",
+      "options": [
+        { "id": "opt-0", "content": "Trường học" },
+        { "id": "opt-1", "content": "Thư viện" },
+        { "id": "opt-2", "content": "Nhà ga" },
+        { "id": "opt-3", "content": "Cả A và B đều đúng" }
+      ],
+      "correctOptionIds": ["opt-1"],
+      "explanation": "図書館 (toshokan) nghĩa là Thư viện. Phương án D tham chiếu vị trí nên Manabi khóa thứ tự phương án câu này.",
+      "chapter": "Chương 3: Ngoại ngữ",
+      "difficulty": "easy",
+      "tags": ["japanese"],
+      "lockOptionOrder": true
+    }
+  ]
+}

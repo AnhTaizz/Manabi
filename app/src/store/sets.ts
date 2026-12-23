@@ -108,10 +108,12 @@ export async function renameFolder(id: string, name: string): Promise<void> {
 }
 
 export async function deleteFolder(id: string): Promise<void> {
-  await db.transaction('rw', db.folders, db.sets, async () => {
+  await db.transaction('rw', db.folders, db.sets, db.questionBanks, async () => {
     await db.folders.delete(id)
-    const owned = await db.sets.where('folderId').equals(id).toArray()
-    await Promise.all(owned.map((s) => db.sets.put({ ...s, folderId: undefined })))
+    const ownedSets = await db.sets.where('folderId').equals(id).toArray()
+    await Promise.all(ownedSets.map((s) => db.sets.put({ ...s, folderId: undefined })))
+    const ownedBanks = await db.questionBanks.where('folderId').equals(id).toArray()
+    await Promise.all(ownedBanks.map((b) => db.questionBanks.put({ ...b, folderId: undefined })))
   })
 }
 

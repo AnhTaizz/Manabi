@@ -1,0 +1,6 @@
+id,type,prompt,option_a,option_b,option_c,option_d,correct,explanation,chapter,difficulty,tags,lock_order
+q1,single_choice,"Trong SQL, mệnh đề nào lọc nhóm sau ""GROUP BY""?",WHERE,HAVING,ORDER BY,FROM,B,"HAVING lọc nhóm sau khi tổng hợp, còn WHERE lọc từng dòng.",Chương 1: SQL,easy,sql,false
+q2,multiple_choice,"Chọn các cấu trúc dữ liệu có sẵn trong Python:
+(có thể chọn nhiều đáp án)",list,dict,tuple,varchar,"A;B;C","list, dict và tuple là kiểu tích hợp sẵn trong Python.",Chương 2: Python,medium,python;basics,false
+q3,true_false,"Giá trị $\sqrt{16}$ bằng 4.",Đúng,Sai,,,A,"$\sqrt{16} = 4$ là đúng.",Chương 3: Toán,easy,math,false
+q4,single_choice,"Từ ""resilient"" trong tiếng Anh gần nghĩa nhất với?",Kiên cường,Mỏng manh,Chậm chạp,Cả A và B,A,"Resilient nghĩa là kiên cường, có khả năng phục hồi nhanh.",Chương 4: Tiếng Anh,easy,english,true
