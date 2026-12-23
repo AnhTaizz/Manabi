@@ -116,9 +116,10 @@ describe('examSessions autosave, idempotent submit & multi-tab conflict', () => 
 
     const res = await saveExamSession({ ...session, answers: { q1: ['opt-0'] } })
     expect(res.ok).toBe(false)
-    if (!res.ok) {
-      expect(res.conflict).toBe(true)
+    if (!res.ok && res.conflict) {
       expect(res.remote.answers.q1).toEqual(['opt-1'])
+    } else {
+      throw new Error('Expected conflict')
     }
   })
 })
