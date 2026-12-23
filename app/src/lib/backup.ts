@@ -103,9 +103,33 @@ async function readLibrary(): Promise<LibraryBackup> {
 }
 
 export type ImportResult =
-  /** `skipped` counts damaged rows that were left out. */
+  /** `skipped` counts damaged rows that were left out during explicit partial recovery. */
   | { ok: true; sets: number; banks?: number; skipped?: number; kind: 'library' | 'set' }
-  | { ok: false; error: string }
+  | { ok: false; error: string; issues?: string[] }
+
+export interface BankReplacementImpact {
+  id: string
+  title: string
+  existingCount: number
+  incomingCount: number
+  isOlder: boolean
+}
+
+export type BackupInspection =
+  | {
+      ok: true
+      kind: 'library' | 'set'
+      setsCount: number
+      banksCount: number
+      replacingSets: number
+      replacingBanks: BankReplacementImpact[]
+    }
+  | {
+      ok: false
+      error: string
+      issues: string[]
+      canPartialRecover: boolean
+    }
 
 function isTermish(value: unknown): value is Term {
   if (typeof value !== 'object' || value === null) return false
@@ -145,7 +169,7 @@ type Row = Record<string, unknown>
 
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== ''
+const isId = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const num = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -176,10 +200,11 @@ function normalizeModeStats(raw: Row): ModeStats | null {
 }
 
 function normalizeBank(raw: Row): QuestionBank | null {
-  if (!isId(raw.id)) return null
+  // Require both id and non-empty title so an id-only stub can never replace a real bank.
+  if (!isId(raw.id) || typeof raw.title !== 'string' || !raw.title.trim()) return null
   return {
     ...(raw as unknown as QuestionBank),
-    title: str(raw.title).trim() ? str(raw.title) : t.bankImport.untitled,
+    title: raw.title.trim(),
     description: str(raw.description),
     subject: str(raw.subject) || undefined,
     folderId: str(raw.folderId) || undefined,
@@ -194,27 +219,34 @@ function normalizeBank(raw: Row): QuestionBank | null {
 const TYPES: readonly unknown[] = ['single_choice', 'multiple_choice', 'true_false']
 
 /**
- * What questions and the copies kept in exams have in common. A key that does
- * not fit the options is emptied, which shows as "no answer yet": part of a key
- * would be a wrong one.
+ * Validates a question or exam snapshot strictly.
+ * Rejects missing/empty options, duplicate option IDs, unsupported types,
+ * and non-empty correctOptionIds that do not match the options (never silently wipes keys).
  */
 function normalizeAsked(raw: Row): Omit<ExamQuestionSnapshot, 'questionId' | 'orderLocked'> | null {
-  if (typeof raw.prompt !== 'string' || !Array.isArray(raw.options)) return null
+  if (typeof raw.prompt !== 'string' || !raw.prompt.trim() || !Array.isArray(raw.options)) return null
   if (raw.type !== undefined && !TYPES.includes(raw.type)) return null
   const options: QuestionOption[] = []
   for (const o of raw.options) {
-    if (!isRow(o) || !isId(o.id) || typeof o.content !== 'string') return null
+    if (!isRow(o) || !isId(o.id) || typeof o.content !== 'string' || !o.content.trim()) return null
     if (options.some((seen) => seen.id === o.id)) return null
     options.push(o as unknown as QuestionOption)
   }
+  if (options.length < 2) return null
   const type = (raw.type ?? 'single_choice') as QuestionType
-  const key = strings(raw.correctOptionIds)
+  if (raw.correctOptionIds !== undefined && !Array.isArray(raw.correctOptionIds)) return null
+  const rawKeys = Array.isArray(raw.correctOptionIds) ? raw.correctOptionIds : []
+  if (rawKeys.some((k) => typeof k !== 'string' || !k)) return null
+  const key = rawKeys as string[]
+  if (key.length > 0 && !isQuestionGradable({ type, options, correctOptionIds: key })) {
+    return null
+  }
   return {
     ...(raw as unknown as ExamQuestionSnapshot),
     type,
     originalIndex: num(raw.originalIndex, 1),
     options,
-    correctOptionIds: isQuestionGradable({ type, options, correctOptionIds: key }) ? key : [],
+    correctOptionIds: key,
   }
 }
 
@@ -296,28 +328,279 @@ function normalizeSettings(raw: unknown): Partial<BackupSettings> {
   return Object.fromEntries(kept) as Partial<BackupSettings>
 }
 
-/** Rows of one table: usable, the first with each key, and how many were not. */
+/** Rows of one table: usable, the first with each key, and how many were damaged or duplicated. */
 function readRows<T>(raw: unknown, normalize: (row: Row) => T | null, key: (row: T) => string) {
   const rows = new Map<string, T>()
   let skipped = 0
+  let duplicates = 0
   for (const item of Array.isArray(raw) ? raw : []) {
     const row = isRow(item) ? normalize(item) : null
-    if (row === null || rows.has(key(row))) skipped++
-    else rows.set(key(row), row)
+    if (row === null) skipped++
+    else if (rows.has(key(row))) {
+      skipped++
+      duplicates++
+    } else rows.set(key(row), row)
   }
-  return { rows: [...rows.values()], skipped }
+  return { rows: [...rows.values()], skipped, duplicates }
+}
+
+const TABLE_KEYS = [
+  'sets',
+  'folders',
+  'progress',
+  'modeStats',
+  'questionBanks',
+  'questions',
+  'examAttempts',
+  'questionProgress',
+  'examSessions',
+] as const
+
+interface ValidatedLibrary {
+  sets: StudySet[]
+  folders: Folder[]
+  progress: Progress[]
+  modeStats: ModeStats[]
+  banks: QuestionBank[]
+  questions: Question[]
+  attempts: ExamAttempt[]
+  answered: QuestionProgress[]
+  sessions: ExamSession[]
+  settings: Partial<BackupSettings>
+  /** Banks that have damaged/missing/mismatched questions and must NEVER overwrite good local data. */
+  damagedBankIds: Set<string>
+  issues: string[]
+  skipped: number
+}
+
+function validateLibraryPayload(data: Record<string, unknown>):
+  | { ok: true; payload: ValidatedLibrary }
+  | { ok: false; error: string; issues: string[] } {
+  if (data.version !== undefined) {
+    if (typeof data.version !== 'number' || !Number.isInteger(data.version) || data.version < 1) {
+      return { ok: false, error: t.backup.invalidVersion, issues: [t.backup.invalidVersion] }
+    }
+    if (data.version > BACKUP_VERSION) {
+      return { ok: false, error: t.backup.newerVersion, issues: [t.backup.newerVersion] }
+    }
+  }
+
+  const issues: string[] = []
+  for (const key of TABLE_KEYS) {
+    if (data[key] !== undefined && !Array.isArray(data[key])) {
+      issues.push(`Trường "${key}" không phải danh sách hợp lệ.`)
+    }
+  }
+  if (issues.length > 0) {
+    return { ok: false, error: t.backup.corruptBackup(issues.length), issues }
+  }
+
+  const sets = readRows(data.sets, normalizeSet, (s) => s.id)
+  const folders = readRows(data.folders, normalizeFolder, (f) => f.id)
+  const progress = readRows(data.progress, normalizeProgress, (p) => `${p.setId} ${p.termId}`)
+  const modeStats = readRows(data.modeStats, normalizeModeStats, (m) => m.id)
+  const banks = readRows(data.questionBanks, normalizeBank, (b) => b.id)
+  const questions = readRows(data.questions, normalizeQuestion, (q) => `${q.bankId} ${q.id}`)
+  const attempts = readRows(data.examAttempts, normalizeAttempt, (a) => a.id)
+  const answered = readRows(
+    data.questionProgress,
+    normalizeQuestionProgress,
+    (p) => `${p.bankId} ${p.questionId}`,
+  )
+  const sessions = readRows(data.examSessions, normalizeSession, (s) => s.id)
+  const settings = normalizeSettings(data.settings)
+
+  const damagedBankIds = new Set<string>()
+  const rawBanks = Array.isArray(data.questionBanks) ? data.questionBanks : []
+
+  if (rawBanks.length > 0 && data.questions === undefined) {
+    issues.push('Tệp sao lưu có ngân hàng đề nhưng thiếu danh sách câu hỏi ("questions").')
+    for (const b of banks.rows) damagedBankIds.add(b.id)
+  }
+
+  if (banks.skipped > 0) {
+    issues.push(`Có ${banks.skipped} ngân hàng đề thiếu thông tin bắt buộc hoặc trùng ID.`)
+  }
+  if (questions.skipped > 0) {
+    issues.push(
+      questions.duplicates > 0
+        ? `Có ${questions.skipped} câu hỏi lỗi hoặc trùng ID (${questions.duplicates} câu trùng ID).`
+        : `Có ${questions.skipped} câu hỏi bị lỗi cấu trúc hoặc đáp án không hợp lệ.`,
+    )
+    // Mark every bank that had a damaged/duplicate question row as damaged.
+    for (const rawQ of Array.isArray(data.questions) ? data.questions : []) {
+      if (isRow(rawQ) && isId(rawQ.bankId)) {
+        const norm = normalizeQuestion(rawQ)
+        if (!norm) damagedBankIds.add(rawQ.bankId)
+      }
+    }
+    if (questions.duplicates > 0) {
+      const seen = new Set<string>()
+      for (const rawQ of Array.isArray(data.questions) ? data.questions : []) {
+        if (isRow(rawQ) && isId(rawQ.bankId) && isId(rawQ.id)) {
+          const k = `${rawQ.bankId} ${rawQ.id}`
+          if (seen.has(k)) damagedBankIds.add(rawQ.bankId)
+          else seen.add(k)
+        }
+      }
+    }
+  }
+
+  const bankIdSet = new Set(banks.rows.map((b) => b.id))
+  const danglingQuestions = questions.rows.filter((q) => !bankIdSet.has(q.bankId))
+  if (danglingQuestions.length > 0) {
+    issues.push(`Có ${danglingQuestions.length} câu hỏi tham chiếu ngân hàng không tồn tại trong tệp.`)
+  }
+
+  // Verify declared questionCount on each bank matches actual valid questions in the file.
+  const actualCountByBank = new Map<string, number>()
+  for (const q of questions.rows) {
+    if (bankIdSet.has(q.bankId)) {
+      actualCountByBank.set(q.bankId, (actualCountByBank.get(q.bankId) ?? 0) + 1)
+    }
+  }
+  for (const rawB of rawBanks) {
+    if (!isRow(rawB) || !isId(rawB.id) || !bankIdSet.has(rawB.id)) continue
+    const actual = actualCountByBank.get(rawB.id) ?? 0
+    if (typeof rawB.questionCount === 'number' && Number.isFinite(rawB.questionCount) && rawB.questionCount !== actual) {
+      issues.push(
+        `Ngân hàng "${str(rawB.title) || rawB.id}" khai báo ${rawB.questionCount} câu nhưng chỉ có ${actual} câu hợp lệ.`,
+      )
+      damagedBankIds.add(rawB.id)
+    }
+  }
+
+  if (folders.skipped > 0) issues.push(`Có ${folders.skipped} thư mục không hợp lệ.`)
+  if (attempts.skipped > 0) issues.push(`Có ${attempts.skipped} bản ghi lịch sử thi không hợp lệ.`)
+  if (sessions.skipped > 0) issues.push(`Có ${sessions.skipped} phiên thi đang làm không hợp lệ.`)
+
+  const skipped = [folders, progress, modeStats, banks, questions, attempts, answered, sessions]
+    .map((table) => table.skipped)
+    .reduce((a, b) => a + b, 0) + danglingQuestions.length
+
+  if (sets.rows.length === 0 && banks.rows.length === 0) {
+    return {
+      ok: false,
+      error: issues.length > 0 ? t.backup.corruptBackup(issues.length) : t.backup.emptyLibrary,
+      issues: issues.length > 0 ? issues : [t.backup.emptyLibrary],
+    }
+  }
+
+  return {
+    ok: true,
+    payload: {
+      sets: sets.rows,
+      folders: folders.rows,
+      progress: progress.rows,
+      modeStats: modeStats.rows,
+      banks: banks.rows,
+      questions: questions.rows.filter((q) => bankIdSet.has(q.bankId)),
+      attempts: attempts.rows,
+      answered: answered.rows,
+      sessions: sessions.rows,
+      settings,
+      damagedBankIds,
+      issues,
+      skipped,
+    },
+  }
+}
+
+/**
+ * Validates a backup file and inspects what existing data on this device would be replaced,
+ * without writing anything to IndexedDB.
+ */
+export async function inspectBackup(json: string): Promise<BackupInspection> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(json.replace(/^\uFEFF/, ''))
+  } catch {
+    return { ok: false, error: t.backup.invalidJson, issues: [t.backup.invalidJson], canPartialRecover: false }
+  }
+  if (typeof parsed !== 'object' || parsed === null) {
+    return { ok: false, error: t.backup.unknownFile, issues: [t.backup.unknownFile], canPartialRecover: false }
+  }
+
+  const data = parsed as Record<string, unknown>
+
+  if (data.format === 'openquiz-library') {
+    const validated = validateLibraryPayload(data)
+    if (!validated.ok) {
+      return { ok: false, error: validated.error, issues: validated.issues, canPartialRecover: false }
+    }
+    const { payload } = validated
+    if (payload.issues.length > 0) {
+      const intactBanks = payload.banks.filter((b) => !payload.damagedBankIds.has(b.id))
+      const canPartialRecover = payload.sets.length > 0 || intactBanks.length > 0
+      return {
+        ok: false,
+        error: t.backup.corruptBackup(payload.issues.length),
+        issues: payload.issues,
+        canPartialRecover,
+      }
+    }
+
+    const existingSetIds = new Set(await db.sets.toCollection().primaryKeys())
+    const replacingSets = payload.sets.filter((s) => existingSetIds.has(s.id)).length
+    const existingBanks = await db.questionBanks.bulkGet(payload.banks.map((b) => b.id))
+    const qCountByBank = new Map<string, number>()
+    for (const q of payload.questions) {
+      qCountByBank.set(q.bankId, (qCountByBank.get(q.bankId) ?? 0) + 1)
+    }
+    const replacingBanks: BankReplacementImpact[] = []
+    payload.banks.forEach((incoming, i) => {
+      const existing = existingBanks[i]
+      if (!existing) return
+      replacingBanks.push({
+        id: incoming.id,
+        title: incoming.title,
+        existingCount: existing.questionCount,
+        incomingCount: qCountByBank.get(incoming.id) ?? 0,
+        isOlder: incoming.updatedAt > 0 && existing.updatedAt > 0 && incoming.updatedAt < existing.updatedAt,
+      })
+    })
+
+    return {
+      ok: true,
+      kind: 'library',
+      setsCount: payload.sets.length,
+      banksCount: payload.banks.length,
+      replacingSets,
+      replacingBanks,
+    }
+  }
+
+  if (data.format === 'openquiz-set' || Array.isArray(data.terms)) {
+    const single = data as unknown as SetExport
+    const set = normalizeSet({ ...data, id: newId(), title: single.title })
+    if (!set) {
+      return { ok: false, error: t.backup.emptySet, issues: [t.backup.emptySet], canPartialRecover: false }
+    }
+    return {
+      ok: true,
+      kind: 'set',
+      setsCount: 1,
+      banksCount: 0,
+      replacingSets: 0,
+      replacingBanks: [],
+    }
+  }
+
+  return { ok: false, error: t.backup.unknownFile, issues: [t.backup.unknownFile], canPartialRecover: false }
 }
 
 /**
  * Restores a whole-library backup (v1 or v2) or a single exported set.
  *
- * Everything is checked before the first write, and written in one transaction,
- * so a file that cannot be used leaves the library as it was. Sets and banks in
- * the file replace those with the same id. Exam work is merged instead: a
- * backup taken during an exam must not reopen it once it has been submitted, or
- * bring back older answers.
+ * Validation completes BEFORE any destructive write: by default (`allowPartial: false`),
+ * a backup with structural or integrity errors is rejected completely so good data on
+ * this device is never wiped. Partial recovery requires explicit opt-in (`allowPartial: true`)
+ * and still refuses to overwrite any bank whose questions in the file are damaged.
  */
-export async function importBackup(json: string): Promise<ImportResult> {
+export async function importBackup(
+  json: string,
+  options?: { allowPartial?: boolean },
+): Promise<ImportResult> {
   let parsed: unknown
   try {
     parsed = JSON.parse(json.replace(/^\uFEFF/, ''))
@@ -331,11 +614,20 @@ export async function importBackup(json: string): Promise<ImportResult> {
   const data = parsed as Record<string, unknown>
 
   if (data.format === 'openquiz-library') {
-    if (typeof data.version === 'number' && data.version > BACKUP_VERSION) {
-      return { ok: false, error: t.backup.newerVersion }
+    const validated = validateLibraryPayload(data)
+    if (!validated.ok) {
+      return { ok: false, error: validated.error, issues: validated.issues }
+    }
+    const { payload } = validated
+    if (payload.issues.length > 0 && !options?.allowPartial) {
+      return {
+        ok: false,
+        error: t.backup.corruptBackup(payload.issues.length),
+        issues: payload.issues,
+      }
     }
     try {
-      return await restoreLibrary(data)
+      return await restoreLibrary(payload)
     } catch {
       return { ok: false, error: t.backup.failed }
     }
@@ -354,81 +646,81 @@ export async function importBackup(json: string): Promise<ImportResult> {
   return { ok: false, error: t.backup.unknownFile }
 }
 
-async function restoreLibrary(data: Record<string, unknown>): Promise<ImportResult> {
-  // Sets without usable cards were always left out without comment.
-  const sets = readRows(data.sets, normalizeSet, (s) => s.id)
-  const folders = readRows(data.folders, normalizeFolder, (f) => f.id)
-  const progress = readRows(data.progress, normalizeProgress, (p) => `${p.setId} ${p.termId}`)
-  const modeStats = readRows(data.modeStats, normalizeModeStats, (m) => m.id)
-  const banks = readRows(data.questionBanks, normalizeBank, (b) => b.id)
-  const questions = readRows(data.questions, normalizeQuestion, (q) => `${q.bankId} ${q.id}`)
-  const attempts = readRows(data.examAttempts, normalizeAttempt, (a) => a.id)
-  const answered = readRows(
-    data.questionProgress,
-    normalizeQuestionProgress,
-    (p) => `${p.bankId} ${p.questionId}`,
-  )
-  const sessions = readRows(data.examSessions, normalizeSession, (s) => s.id)
-  const settings = normalizeSettings(data.settings)
+async function restoreLibrary(payload: ValidatedLibrary): Promise<ImportResult> {
+  // Even in explicit partial recovery, NEVER overwrite a bank that had damaged/missing questions.
+  const safeBanks = payload.banks.filter((b) => !payload.damagedBankIds.has(b.id))
+  const safeBankIds = new Set(safeBanks.map((b) => b.id))
+  const ofBanks = payload.questions.filter((q) => safeBankIds.has(q.bankId))
+  let skipped = payload.skipped + (payload.banks.length - safeBanks.length)
 
-  if (sets.rows.length === 0 && banks.rows.length === 0) {
-    return { ok: false, error: t.backup.emptyLibrary }
+  if (payload.sets.length === 0 && safeBanks.length === 0) {
+    return { ok: false, error: t.backup.emptyLibrary, issues: payload.issues }
   }
 
-  let skipped = [folders, progress, modeStats, banks, questions, attempts, answered, sessions]
-    .map((table) => table.skipped)
-    .reduce((a, b) => a + b, 0)
-
   await db.transaction('rw', db.tables, async () => {
-    await db.folders.bulkPut(folders.rows)
+    await db.folders.bulkPut(payload.folders)
     const folderIds = new Set(await db.folders.toCollection().primaryKeys())
     // A folder that is nowhere to be found would hide the set from "no folder".
     const filed = <T extends { folderId?: string }>(row: T): T =>
       row.folderId && !folderIds.has(row.folderId) ? { ...row, folderId: undefined } : row
 
-    await db.sets.bulkPut(sets.rows.map(filed))
-    await db.progress.bulkPut(progress.rows)
-    await db.modeStats.bulkPut(modeStats.rows)
+    await db.sets.bulkPut(payload.sets.map(filed))
+    await db.progress.bulkPut(payload.progress)
+    await db.modeStats.bulkPut(payload.modeStats)
 
-    // The bank in the file is the whole bank: questions left over from the one
-    // on this device would be mixed into it.
-    const inFile = new Set(banks.rows.map((b) => b.id))
-    const ofBanks = questions.rows.filter((q) => inFile.has(q.bankId))
-    skipped += questions.rows.length - ofBanks.length
-    const count = new Map<string, number>()
-    for (const q of ofBanks) count.set(q.bankId, (count.get(q.bankId) ?? 0) + 1)
-    const onDevice = await db.questionBanks.bulkGet([...inFile])
-    await db.questions.where('bankId').anyOf([...inFile]).delete()
-    await db.questionBanks.bulkPut(
-      banks.rows.map((bank, i) => ({
-        ...filed(bank),
-        questionCount: count.get(bank.id) ?? 0,
-        // Still counts upwards when an older copy replaces a newer one.
-        revision: Math.max(bank.revision, (onDevice[i]?.revision ?? 0) + (onDevice[i] ? 1 : 0)),
-      })),
-    )
-    await db.questions.bulkPut(ofBanks)
+    if (safeBanks.length > 0) {
+      const count = new Map<string, number>()
+      const validQKeys = new Set<string>()
+      for (const q of ofBanks) {
+        count.set(q.bankId, (count.get(q.bankId) ?? 0) + 1)
+        validQKeys.add(`${q.bankId}\0${q.id}`)
+      }
+      const ids = [...safeBankIds]
+      const onDevice = await db.questionBanks.bulkGet(ids)
+      await db.questions.where('bankId').anyOf(ids).delete()
+      // Remove orphan questionProgress rows for questions that no longer exist in the replaced bank.
+      const existingProgress = await db.questionProgress.where('bankId').anyOf(ids).toArray()
+      const orphanProgressKeys = existingProgress
+        .filter((p) => !validQKeys.has(`${p.bankId}\0${p.questionId}`))
+        .map((p) => [p.bankId, p.questionId] as [string, string])
+      if (orphanProgressKeys.length > 0) {
+        await db.questionProgress.bulkDelete(orphanProgressKeys as never)
+      }
 
-    // Rows about a bank that is not there could never be seen or deleted.
+      await db.questionBanks.bulkPut(
+        safeBanks.map((bank, i) => ({
+          ...filed(bank),
+          questionCount: count.get(bank.id) ?? 0,
+          revision: Math.max(bank.revision, (onDevice[i]?.revision ?? 0) + (onDevice[i] ? 1 : 0)),
+        })),
+      )
+      await db.questions.bulkPut(ofBanks)
+    }
+
+    // Rows about a bank that is not in safeBankIds could never be seen or deleted.
     const owned = <T extends { bankId: string }>(rows: T[]): T[] => {
-      const kept = rows.filter((row) => inFile.has(row.bankId))
+      const kept = rows.filter((row) => safeBankIds.has(row.bankId))
       skipped += rows.length - kept.length
       return kept
     }
-    await db.examAttempts.bulkPut(owned(attempts.rows))
+    await db.examAttempts.bulkPut(owned(payload.attempts))
 
+    const validQKeys = new Set(ofBanks.map((q) => `${q.bankId}\0${q.id}`))
     const newerProgress: QuestionProgress[] = []
-    for (const row of owned(answered.rows)) {
+    for (const row of owned(payload.answered)) {
+      if (!validQKeys.has(`${row.bankId}\0${row.questionId}`)) {
+        skipped++
+        continue
+      }
       const local = await db.questionProgress.get([row.bankId, row.questionId] as never)
       if (!local || row.lastAnsweredAt >= local.lastAnsweredAt) newerProgress.push(row)
     }
     await db.questionProgress.bulkPut(newerProgress)
 
-    for (const row of owned(sessions.rows)) {
+    for (const row of owned(payload.sessions)) {
       const local = await db.examSessions.get(row.id)
       if (local && (local.status === 'submitted' || local.revision >= row.revision)) continue
       if (row.status === 'in_progress') {
-        // The exam was submitted, and its session is gone or was never here.
         const done = await db.examAttempts
           .where('bankId')
           .equals(row.bankId)
@@ -444,16 +736,16 @@ async function restoreLibrary(data: Record<string, unknown>): Promise<ImportResu
       await db.examSessions.put(row)
     }
 
-    if (Object.keys(settings).length > 0) {
+    if (Object.keys(payload.settings).length > 0) {
       const local = await db.settings.get('singleton')
-      await db.settings.put({ ...DEFAULT_SETTINGS, ...local, ...settings, id: 'singleton' })
+      await db.settings.put({ ...DEFAULT_SETTINGS, ...local, ...payload.settings, id: 'singleton' })
     }
   })
 
   return {
     ok: true,
-    sets: sets.rows.length,
-    ...(banks.rows.length > 0 ? { banks: banks.rows.length } : {}),
+    sets: payload.sets.length,
+    ...(safeBanks.length > 0 ? { banks: safeBanks.length } : {}),
     ...(skipped > 0 ? { skipped } : {}),
     kind: 'library',
   }

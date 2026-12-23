@@ -497,6 +497,12 @@ export const t = {
     emptySet: 'Bộ thẻ này không có thẻ nào dùng được.',
     newerVersion:
       'Bản sao lưu này được tạo từ phiên bản Manabi mới hơn. Hãy cập nhật ứng dụng trước khi khôi phục.',
+    invalidVersion: 'Phiên bản tệp sao lưu không hợp lệ.',
+    corruptBackup: (count: number) =>
+      `Tệp sao lưu có ${count} lỗi dữ liệu nên đã bị từ chối để bảo vệ thư viện hiện tại.`,
+    confirmRestoreTitle: 'Xác nhận khôi phục bản sao lưu?',
+    confirmRestoreAction: 'Khôi phục và thay thế',
+    partialRecoverAction: 'Chỉ khôi phục phần hợp lệ',
     failed: 'Không thể khôi phục tệp sao lưu do lỗi lưu trữ của trình duyệt.',
   },
 
@@ -531,7 +537,7 @@ export const t = {
     answerUnknown: (tokens: string) => `đáp án "${tokens}" không khớp phương án nào hợp lệ.`,
     keyMissing: (id: string) => `đáp án "${id}" không tồn tại trong danh sách phương án.`,
     tooManyKeys: (type: string, n: number) =>
-      `câu dạng ${type} chỉ được có 1 đáp án đúng (hiện có ${n}).`,
+      `câu dạng ${type === 'true_false' ? 'Đúng / Sai' : 'Một đáp án'} chỉ được có 1 đáp án đúng (hiện có ${n}).`,
     noKey: 'chưa có đáp án đúng — câu vẫn được lưu nhưng không đưa vào chấm điểm.',
     noData: 'Chưa có dữ liệu để nhập.',
     tooLarge: 'Tệp vượt quá giới hạn dung lượng cho phép (20 MB).',
@@ -625,6 +631,12 @@ export const t = {
     allTypes: 'Tất cả',
     onlySets: 'Bộ thẻ',
     onlyBanks: 'Ngân hàng đề',
+    questionType: (type: string) =>
+      type === 'multiple_choice'
+        ? 'Nhiều đáp án'
+        : type === 'true_false'
+          ? 'Đúng / Sai'
+          : 'Một đáp án',
     questionsCount: (n: number) => `${n} câu`,
     practice: 'Luyện tập',
     practiceDesc: 'Làm từng câu, xem đáp án và lời giải ngay sau khi trả lời',
