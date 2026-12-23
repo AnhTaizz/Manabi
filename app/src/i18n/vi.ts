@@ -454,7 +454,13 @@ export const t = {
       'Nhận tệp sao lưu hoặc tệp JSON của một bộ thẻ. Bộ thẻ trùng sẽ được thay bằng bản trong tệp.',
     restoreAction: 'Chọn tệp',
     restoreField: 'Tệp sao lưu',
-    restored: (n: number) => `Đã khôi phục ${sets(n)}.`,
+    restored: (setsCount: number, banksCount = 0, skipped = 0) => {
+      const parts: string[] = []
+      if (setsCount > 0 || banksCount === 0) parts.push(sets(setsCount))
+      if (banksCount > 0) parts.push(`${banksCount} ngân hàng đề`)
+      const base = `Đã khôi phục ${parts.join(' và ')}.`
+      return skipped > 0 ? `${base} (Bỏ qua ${skipped} mục không hợp lệ.)` : base
+    },
     protectedTitle: 'Dữ liệu được trình duyệt giữ lại',
     protectedBody: 'Trình duyệt sẽ không tự xóa dữ liệu khi thiết bị gần đầy.',
     unprotectedTitle: 'Trình duyệt có thể tự dọn dữ liệu',
@@ -489,6 +495,63 @@ export const t = {
     unknownFile: 'Tệp này không phải bản sao lưu hoặc bộ thẻ của Manabi.',
     emptyLibrary: 'Bản sao lưu này không có bộ thẻ nào.',
     emptySet: 'Bộ thẻ này không có thẻ nào dùng được.',
+    newerVersion:
+      'Bản sao lưu này được tạo từ phiên bản Manabi mới hơn. Hãy cập nhật ứng dụng trước khi khôi phục.',
+    failed: 'Không thể khôi phục tệp sao lưu do lỗi lưu trữ của trình duyệt.',
+  },
+
+  db: {
+    blockedTitle: 'Đang chờ các tab Manabi khác đóng lại',
+    blockedBody:
+      'Một tab Manabi khác đang mở phiên bản cũ hơn của dữ liệu cục bộ. Hãy đóng các tab Manabi khác rồi tải lại trang. Dữ liệu của bạn vẫn được giữ nguyên.',
+    failedTitle: 'Không thể mở bộ nhớ dữ liệu trên trình duyệt',
+    failedBody:
+      'Trình duyệt không thể mở hoặc nâng cấp kho lưu trữ cục bộ (có thể do chế độ ẩn danh, hết dung lượng trống hoặc giới hạn quyền lưu trữ). Manabi không xóa dữ liệu của bạn — hãy kiểm tra dung lượng rồi thử lại.',
+    retry: 'Tải lại trang',
+  },
+
+  bankImport: {
+    untitled: 'Ngân hàng đề mới',
+    tooManyQuestions: (n: number, max: number) =>
+      `Tệp có ${n} câu hỏi, vượt giới hạn tối đa ${max} câu cho mỗi ngân hàng.`,
+    renumbered:
+      'Một số câu bị trùng hoặc thiếu số thứ tự gốc (originalIndex) — Manabi đã đánh số lại theo thứ tự trong tệp.',
+    at: (loc: number, msg: string) => `Câu ${loc}: ${msg}`,
+    duplicateQuestionId: (id: string, firstLoc: number) =>
+      `trùng ID câu hỏi "${id}" với câu ${firstLoc}.`,
+    noPrompt: 'thiếu nội dung câu hỏi.',
+    unknownType: (type: string) =>
+      `loại câu hỏi "${type}" chưa được hỗ trợ (chỉ nhận single_choice, multiple_choice, true_false).`,
+    tooFewOptions: (n: number) => `cần ít nhất 2 phương án (hiện có ${n}).`,
+    optionNoId: (n: number) => `phương án thứ ${n} thiếu ID.`,
+    duplicateOptionId: (id: string) => `trùng ID phương án "${id}".`,
+    optionEmpty: (n: number) => `phương án thứ ${n} đang để trống.`,
+    answerOutOfRange: (idx: number, max: number) =>
+      `chỉ số đáp án ${idx} nằm ngoài phạm vi phương án (0–${max}).`,
+    answerUnknown: (tokens: string) => `đáp án "${tokens}" không khớp phương án nào hợp lệ.`,
+    keyMissing: (id: string) => `đáp án "${id}" không tồn tại trong danh sách phương án.`,
+    tooManyKeys: (type: string, n: number) =>
+      `câu dạng ${type} chỉ được có 1 đáp án đúng (hiện có ${n}).`,
+    noKey: 'chưa có đáp án đúng — câu vẫn được lưu nhưng không đưa vào chấm điểm.',
+    noData: 'Chưa có dữ liệu để nhập.',
+    tooLarge: 'Tệp vượt quá giới hạn dung lượng cho phép (20 MB).',
+    badJson: (detail: string) =>
+      detail ? `JSON không hợp lệ: ${detail}` : 'JSON không hợp lệ.',
+    jsonNoQuestions: 'Không tìm thấy danh sách câu hỏi ("questions") trong tệp JSON.',
+    newerSchema: (v: string) =>
+      `Phiên bản schema câu hỏi (${v}) mới hơn phiên bản Manabi hiện tại hỗ trợ.`,
+    tableTooShort: 'Tệp bảng cần ít nhất 1 dòng tiêu đề và 1 dòng câu hỏi.',
+    badQuote: (line: number) =>
+      `Dòng ${line} có dấu ngoặc kép (") chưa đóng hoặc đặt sai vị trí trong ô CSV.`,
+    noPromptColumn: 'Thiếu cột "prompt" (hoặc "question" / "cau_hoi") trong dòng tiêu đề.',
+    duplicateOptionColumn: 'Dòng tiêu đề có hai cột phương án trùng vị trí nhau.',
+    unknownColumns: (cols: string[]) => `Bỏ qua cột chưa nhận diện: ${cols.join(', ')}.`,
+    noKeyColumn: 'Không thấy cột đáp án ("correct" / "answer" / "dap_an") — các câu sẽ ở trạng thái chưa có đáp án.',
+    tooManyCells: (line: number, got: number, expected: number, sep: string) =>
+      `dòng ${line} có ${got} ô (nhiều hơn ${expected} cột tiêu đề). Nếu nội dung chứa dấu "${sep}", hãy đặt ô đó trong dấu ngoặc kép (").`,
+    optionGap: 'có cột phương án bị bỏ trống ở giữa — Manabi vẫn giữ đúng ký tự đáp án theo cột gốc.',
+    badEncoding:
+      'Tệp không phải mã hóa UTF-8 hợp lệ (ví dụ CSV lưu thường từ Excel). Hãy lưu lại dưới dạng "CSV UTF-8" rồi thử lại.',
   },
 
   install: {
@@ -627,6 +690,30 @@ export const t = {
     conflictBanner: 'Phiên làm bài này vừa được cập nhật ở một tab khác.',
     loadRemote: 'Tải bản mới nhất',
     keepLocal: 'Giữ bản hiện tại',
+    submittedElsewhere: 'Phiên làm bài này đã được nộp ở một tab khác.',
+    viewResult: 'Xem kết quả',
+    sessionGone: 'Phiên làm bài này không còn tồn tại (đã bị hủy hoặc thay thế ở tab khác).',
+    saveFailed: 'Không thể lưu tiến độ vào trình duyệt.',
+    saveRetry: 'Thử lưu lại',
+    activeSessionTitle: 'Đang có phiên làm bài dở',
+    activeSessionBody: (mode: string, answered: number, total: number) =>
+      `Bạn đang có một phiên ${mode} làm dở (${answered}/${total} câu đã trả lời). Bạn muốn làm tiếp phiên cũ hay tạo phiên mới?`,
+    resumeExisting: 'Làm tiếp phiên cũ',
+    replaceExisting: 'Bỏ phiên cũ, tạo mới',
+    retryConfirmTitle: 'Đang có phiên luyện tập làm dở',
+    retryConfirmBody: (answered: number, total: number) =>
+      `Bạn đang có một phiên luyện tập làm dở (${answered}/${total} câu). Bạn muốn tiếp tục phiên cũ hay chuyển sang làm lại các câu sai?`,
+    startRetryAnyway: 'Bắt đầu làm lại câu sai',
+    selectChapterError: 'Hãy chọn một chương cụ thể trước khi bắt đầu.',
+    autoSubmitFailed: 'Hết giờ nhưng chưa nộp được bài do lỗi lưu trữ. Hãy thử nộp lại.',
+    retrySubmit: 'Thử nộp lại',
+    ungradableExcluded: (n: number) =>
+      `Đã bỏ qua ${n} câu chưa có đáp án trong phạm vi này.`,
+    pickedRight: '✓ (Bạn đã chọn đúng)',
+    missedRight: '✓ (Đáp án đúng — bạn chưa chọn)',
+    pickedWrong: '✗ (Bạn đã chọn sai)',
+    questionListToggle: (answered: number, total: number) =>
+      `Danh sách câu (${answered}/${total})`,
     score10: (s: string) => `${s} / 10 điểm`,
     retryWrong: (n: number) => `Làm lại ${n} câu sai`,
     retryAll: 'Làm lại toàn bộ',

@@ -37,7 +37,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function SettingsPage() {
-  const { settings, update } = useSettings()
+  const { settings, update, load } = useSettings()
   const fileRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const [confirmWipe, setConfirmWipe] = useState(false)
@@ -60,13 +60,20 @@ export default function SettingsPage() {
 
   const onFile = async (file: File | undefined) => {
     if (!file) return
-    const result = await importBackup(await file.text())
-    setMessage(
-      result.ok
-        ? { tone: 'ok', text: t.settings.restored(result.sets) }
-        : { tone: 'bad', text: result.error },
-    )
-    if (fileRef.current) fileRef.current.value = ''
+    setMessage(null)
+    try {
+      const result = await importBackup(await file.text())
+      setMessage(
+        result.ok
+          ? { tone: 'ok', text: t.settings.restored(result.sets, result.banks, result.skipped) }
+          : { tone: 'bad', text: result.error },
+      )
+      if (result.ok) await load()
+    } catch {
+      setMessage({ tone: 'bad', text: t.backup.failed })
+    } finally {
+      if (fileRef.current) fileRef.current.value = ''
+    }
   }
 
   return (

@@ -5,7 +5,7 @@ import type { StudySet } from './types'
  * marks sit outside the stripped range and are kept, so か never matches が. Used for finding things only: grading has its own rules.
  */
 export function fold(value: string): string {
-  return value
+  return (value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')

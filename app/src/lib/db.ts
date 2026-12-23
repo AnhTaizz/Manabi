@@ -61,6 +61,14 @@ class OpenQuizDB extends Dexie {
 
 export const db = new OpenQuizDB()
 
+let tellBlocked: (() => void) | null = null
+db.on('blocked', () => tellBlocked?.())
+
+/** Calls back when another tab keeps the previous version open and the upgrade has to wait. */
+export function onUpgradeBlocked(callback: () => void): void {
+  tellBlocked = callback
+}
+
 export async function getSettings(): Promise<Settings> {
   const stored = await db.settings.get('singleton')
   return { ...DEFAULT_SETTINGS, ...stored, id: 'singleton' }

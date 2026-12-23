@@ -15,7 +15,12 @@ import { exportLibrary } from './backup'
  */
 
 const HANDLE_KEY = 'folderBackupHandle'
-const FILENAME = 'openquiz-backup.json'
+/*
+ * Not the name used before question banks existed. An old version of the app,
+ * in a tab left open or after a rollback, still writes `openquiz-backup.json`
+ * and knows nothing of banks, so sharing one file would drop them from it.
+ */
+const FILENAME = 'manabi-backup.json'
 
 interface HandleRow {
   id: string

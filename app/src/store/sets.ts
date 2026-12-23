@@ -32,12 +32,16 @@ export async function hasAnySets(): Promise<boolean> {
   return (await db.sets.count()) > 0
 }
 
+/** How much there is to lose. Question banks count like sets of cards. */
 export async function getBackupSummary(): Promise<{ setCount: number; oldestSetAt: number }> {
-  const [setCount, oldest] = await Promise.all([
+  const [sets, banks, oldestSet, oldestBank] = await Promise.all([
     db.sets.count(),
+    db.questionBanks.count(),
     db.sets.orderBy('createdAt').first(),
+    db.questionBanks.orderBy('createdAt').first(),
   ])
-  return { setCount, oldestSetAt: oldest?.createdAt ?? 0 }
+  const dates = [oldestSet?.createdAt, oldestBank?.createdAt].filter((at) => at !== undefined)
+  return { setCount: sets + banks, oldestSetAt: dates.length > 0 ? Math.min(...dates) : 0 }
 }
 
 export function getSet(id: SetId): Promise<StudySet | undefined> {

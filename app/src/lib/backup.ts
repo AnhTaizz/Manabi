@@ -3,15 +3,34 @@ import { db } from './db'
 import { newId } from './id'
 import { clearTabData } from './draft'
 import { clearPlaces } from './place'
-import type { Folder, ModeStats, Progress, StudySet, Term } from './types'
+import {
+  DEFAULT_SETTINGS,
+  type Folder,
+  type ModeStats,
+  type Progress,
+  type Settings,
+  type StudySet,
+  type Term,
+} from './types'
 import type { SetExport } from './exportSet'
-import type {
-  ExamAttempt,
-  ExamSession,
-  Question,
-  QuestionBank,
-  QuestionProgress,
+import {
+  QUESTION_SCHEMA_VERSION,
+  isQuestionGradable,
+  type ExamAttempt,
+  type ExamQuestionSnapshot,
+  type ExamSession,
+  type Question,
+  type QuestionBank,
+  type QuestionOption,
+  type QuestionProgress,
+  type QuestionType,
 } from './questionSchema'
+
+/** Newest file layout this build understands. */
+const BACKUP_VERSION = 2
+
+/** Preferences. When this device last made a backup is its own affair. */
+export type BackupSettings = Omit<Settings, 'id' | 'lastBackupAt' | 'installBannerDismissed'>
 
 export interface LibraryBackup {
   format: 'openquiz-library'
@@ -26,9 +45,23 @@ export interface LibraryBackup {
   examAttempts?: ExamAttempt[]
   questionProgress?: QuestionProgress[]
   examSessions?: ExamSession[]
+  settings?: BackupSettings
 }
 
-export async function exportLibrary(): Promise<LibraryBackup> {
+function preferences(settings: Partial<Settings>): BackupSettings {
+  const { id: _id, lastBackupAt: _at, installBannerDismissed: _banner, ...rest } = {
+    ...DEFAULT_SETTINGS,
+    ...settings,
+  }
+  return rest
+}
+
+/** One transaction, so that an exam submitted meanwhile is in the file fully or not at all. */
+export function exportLibrary(): Promise<LibraryBackup> {
+  return db.transaction('r', db.tables, readLibrary)
+}
+
+async function readLibrary(): Promise<LibraryBackup> {
   const [
     sets,
     folders,
@@ -39,6 +72,7 @@ export async function exportLibrary(): Promise<LibraryBackup> {
     examAttempts,
     questionProgress,
     examSessions,
+    settings,
   ] = await Promise.all([
     db.sets.toArray(),
     db.folders.toArray(),
@@ -49,10 +83,11 @@ export async function exportLibrary(): Promise<LibraryBackup> {
     db.examAttempts.toArray(),
     db.questionProgress.toArray(),
     db.examSessions.toArray(),
+    db.settings.get('singleton'),
   ])
   return {
     format: 'openquiz-library',
-    version: 2,
+    version: BACKUP_VERSION,
     exportedAt: Date.now(),
     sets,
     folders,
@@ -63,11 +98,13 @@ export async function exportLibrary(): Promise<LibraryBackup> {
     examAttempts,
     questionProgress,
     examSessions,
+    ...(settings ? { settings: preferences(settings) } : {}),
   }
 }
 
 export type ImportResult =
-  | { ok: true; sets: number; banks?: number; kind: 'library' | 'set' }
+  /** `skipped` counts damaged rows that were left out. */
+  | { ok: true; sets: number; banks?: number; skipped?: number; kind: 'library' | 'set' }
   | { ok: false; error: string }
 
 function isTermish(value: unknown): value is Term {
@@ -104,14 +141,186 @@ function normalizeSet(raw: Record<string, unknown>): StudySet | null {
   }
 }
 
+type Row = Record<string, unknown>
+
+const isRow = (value: unknown): value is Row =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isId = (value: unknown): value is string => typeof value === 'string' && value !== ''
+const num = (value: unknown, fallback = 0): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback
+const str = (value: unknown): string => (typeof value === 'string' ? value : '')
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
+
+function normalizeFolder(raw: Row): Folder | null {
+  if (!isId(raw.id) || typeof raw.name !== 'string') return null
+  return { ...raw, id: raw.id, name: raw.name, createdAt: num(raw.createdAt) }
+}
+
+function normalizeProgress(raw: Row): Progress | null {
+  if (!isId(raw.setId) || !isId(raw.termId)) return null
+  return {
+    ...(raw as unknown as Progress),
+    box: num(raw.box),
+    status: raw.status === 'mastered' || raw.status === 'learning' ? raw.status : 'new',
+    seen: num(raw.seen),
+    correct: num(raw.correct),
+    incorrect: num(raw.incorrect),
+    lastSeen: num(raw.lastSeen),
+  }
+}
+
+function normalizeModeStats(raw: Row): ModeStats | null {
+  if (!isId(raw.id) || !isId(raw.setId) || !isId(raw.mode)) return null
+  return { ...(raw as unknown as ModeStats), plays: num(raw.plays), lastPlayed: num(raw.lastPlayed) }
+}
+
+function normalizeBank(raw: Row): QuestionBank | null {
+  if (!isId(raw.id)) return null
+  return {
+    ...(raw as unknown as QuestionBank),
+    title: str(raw.title).trim() ? str(raw.title) : t.bankImport.untitled,
+    description: str(raw.description),
+    subject: str(raw.subject) || undefined,
+    folderId: str(raw.folderId) || undefined,
+    tags: strings(raw.tags),
+    createdAt: num(raw.createdAt),
+    updatedAt: num(raw.updatedAt),
+    schemaVersion: QUESTION_SCHEMA_VERSION,
+    revision: num(raw.revision, 1),
+  }
+}
+
+const TYPES: readonly unknown[] = ['single_choice', 'multiple_choice', 'true_false']
+
+/**
+ * What questions and the copies kept in exams have in common. A key that does
+ * not fit the options is emptied, which shows as "no answer yet": part of a key
+ * would be a wrong one.
+ */
+function normalizeAsked(raw: Row): Omit<ExamQuestionSnapshot, 'questionId' | 'orderLocked'> | null {
+  if (typeof raw.prompt !== 'string' || !Array.isArray(raw.options)) return null
+  if (raw.type !== undefined && !TYPES.includes(raw.type)) return null
+  const options: QuestionOption[] = []
+  for (const o of raw.options) {
+    if (!isRow(o) || !isId(o.id) || typeof o.content !== 'string') return null
+    if (options.some((seen) => seen.id === o.id)) return null
+    options.push(o as unknown as QuestionOption)
+  }
+  const type = (raw.type ?? 'single_choice') as QuestionType
+  const key = strings(raw.correctOptionIds)
+  return {
+    ...(raw as unknown as ExamQuestionSnapshot),
+    type,
+    originalIndex: num(raw.originalIndex, 1),
+    options,
+    correctOptionIds: isQuestionGradable({ type, options, correctOptionIds: key }) ? key : [],
+  }
+}
+
+function normalizeQuestion(raw: Row): Question | null {
+  if (!isId(raw.id) || !isId(raw.bankId)) return null
+  return normalizeAsked(raw) as Question | null
+}
+
+function normalizeAnswers(raw: unknown): Record<string, string[]> {
+  if (!isRow(raw)) return {}
+  return Object.fromEntries(Object.entries(raw).map(([id, picked]) => [id, strings(picked)]))
+}
+
+/** Exams keep their own copy of the questions; one that is damaged spoils the score. */
+function normalizeExam<T extends ExamAttempt | ExamSession>(raw: Row): T | null {
+  if (!isId(raw.id) || !isId(raw.bankId) || !Array.isArray(raw.questions)) return null
+  if (raw.mode !== 'practice' && raw.mode !== 'exam') return null
+  const questions: ExamQuestionSnapshot[] = []
+  for (const q of raw.questions) {
+    const asked = isRow(q) && isId(q.questionId) ? normalizeAsked(q) : null
+    if (!asked) return null
+    questions.push(asked as ExamQuestionSnapshot)
+  }
+  if (questions.length === 0) return null
+  return {
+    ...(raw as unknown as T),
+    bankTitle: str(raw.bankTitle),
+    questions,
+    answers: normalizeAnswers(raw.answers),
+    flaggedIds: strings(raw.flaggedIds),
+    startedAt: num(raw.startedAt),
+  }
+}
+
+function normalizeAttempt(raw: Row): ExamAttempt | null {
+  const counts = [raw.total, raw.correct, raw.wrong, raw.unanswered, raw.rawScore10, raw.completedAt]
+  if (counts.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null
+  const exam = normalizeExam<ExamAttempt>(raw)
+  return exam && { ...exam, durationMs: num(raw.durationMs), accuracyPercent: num(raw.accuracyPercent) }
+}
+
+function normalizeSession(raw: Row): ExamSession | null {
+  if (raw.status !== 'in_progress' && raw.status !== 'submitted') return null
+  const exam = normalizeExam<ExamSession>(raw)
+  if (!exam) return null
+  return {
+    ...exam,
+    checkedIds: strings(raw.checkedIds),
+    currentIndex: Math.min(Math.max(0, Math.trunc(num(raw.currentIndex))), exam.questions.length - 1),
+    updatedAt: num(raw.updatedAt),
+    revision: num(raw.revision, 1),
+    tabId: str(raw.tabId),
+  }
+}
+
+function normalizeQuestionProgress(raw: Row): QuestionProgress | null {
+  if (!isId(raw.bankId) || !isId(raw.questionId)) return null
+  return {
+    ...(raw as unknown as QuestionProgress),
+    attempts: num(raw.attempts),
+    correctCount: num(raw.correctCount),
+    incorrectCount: num(raw.incorrectCount),
+    status: raw.status === 'correct' || raw.status === 'wrong' ? raw.status : 'unseen',
+    flagged: raw.flagged === true,
+    lastAnsweredAt: num(raw.lastAnsweredAt),
+  }
+}
+
+/** Keeps the preferences whose values make sense, one by one. */
+function normalizeSettings(raw: unknown): Partial<BackupSettings> {
+  if (!isRow(raw)) return {}
+  const defaults = preferences({}) as unknown as Row
+  const kept = Object.entries(raw).filter(
+    ([key, value]) =>
+      typeof value === typeof defaults[key] &&
+      (key !== 'theme' || ['light', 'dark', 'system'].includes(value as string)) &&
+      (key !== 'promptSide' || ['term', 'definition'].includes(value as string)),
+  )
+  return Object.fromEntries(kept) as Partial<BackupSettings>
+}
+
+/** Rows of one table: usable, the first with each key, and how many were not. */
+function readRows<T>(raw: unknown, normalize: (row: Row) => T | null, key: (row: T) => string) {
+  const rows = new Map<string, T>()
+  let skipped = 0
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const row = isRow(item) ? normalize(item) : null
+    if (row === null || rows.has(key(row))) skipped++
+    else rows.set(key(row), row)
+  }
+  return { rows: [...rows.values()], skipped }
+}
+
 /**
  * Restores a whole-library backup (v1 or v2) or a single exported set.
- * Unknown shapes are rejected with a message rather than being written half-parsed.
+ *
+ * Everything is checked before the first write, and written in one transaction,
+ * so a file that cannot be used leaves the library as it was. Sets and banks in
+ * the file replace those with the same id. Exam work is merged instead: a
+ * backup taken during an exam must not reopen it once it has been submitted, or
+ * bring back older answers.
  */
 export async function importBackup(json: string): Promise<ImportResult> {
   let parsed: unknown
   try {
-    parsed = JSON.parse(json)
+    parsed = JSON.parse(json.replace(/^\uFEFF/, ''))
   } catch {
     return { ok: false, error: t.backup.invalidJson }
   }
@@ -122,56 +331,13 @@ export async function importBackup(json: string): Promise<ImportResult> {
   const data = parsed as Record<string, unknown>
 
   if (data.format === 'openquiz-library') {
-    const backup = data as unknown as LibraryBackup
-    const sets = (Array.isArray(backup.sets) ? backup.sets : [])
-      .map((set) => normalizeSet(set as unknown as Record<string, unknown>))
-      .filter((set): set is StudySet => set !== null)
-    const banks = Array.isArray(backup.questionBanks) ? backup.questionBanks : []
-    const questions = Array.isArray(backup.questions) ? backup.questions : []
-    const examAttempts = Array.isArray(backup.examAttempts) ? backup.examAttempts : []
-    const questionProgress = Array.isArray(backup.questionProgress) ? backup.questionProgress : []
-    const examSessions = Array.isArray(backup.examSessions) ? backup.examSessions : []
-
-    if (sets.length === 0 && banks.length === 0) {
-      return { ok: false, error: t.backup.emptyLibrary }
+    if (typeof data.version === 'number' && data.version > BACKUP_VERSION) {
+      return { ok: false, error: t.backup.newerVersion }
     }
-
-    await db.transaction(
-      'rw',
-      [
-        db.sets,
-        db.folders,
-        db.progress,
-        db.modeStats,
-        db.questionBanks,
-        db.questions,
-        db.examAttempts,
-        db.questionProgress,
-        db.examSessions,
-      ],
-      async () => {
-        if (sets.length > 0) await db.sets.bulkPut(sets)
-        if (Array.isArray(backup.folders) && backup.folders.length > 0) {
-          await db.folders.bulkPut(backup.folders)
-        }
-        if (Array.isArray(backup.progress) && backup.progress.length > 0) {
-          await db.progress.bulkPut(backup.progress)
-        }
-        if (Array.isArray(backup.modeStats) && backup.modeStats.length > 0) {
-          await db.modeStats.bulkPut(backup.modeStats)
-        }
-        if (banks.length > 0) await db.questionBanks.bulkPut(banks)
-        if (questions.length > 0) await db.questions.bulkPut(questions)
-        if (examAttempts.length > 0) await db.examAttempts.bulkPut(examAttempts)
-        if (questionProgress.length > 0) await db.questionProgress.bulkPut(questionProgress)
-        if (examSessions.length > 0) await db.examSessions.bulkPut(examSessions)
-      },
-    )
-    return {
-      ok: true,
-      sets: sets.length,
-      ...(banks.length > 0 ? { banks: banks.length } : {}),
-      kind: 'library',
+    try {
+      return await restoreLibrary(data)
+    } catch {
+      return { ok: false, error: t.backup.failed }
     }
   }
 
@@ -186,6 +352,111 @@ export async function importBackup(json: string): Promise<ImportResult> {
   }
 
   return { ok: false, error: t.backup.unknownFile }
+}
+
+async function restoreLibrary(data: Record<string, unknown>): Promise<ImportResult> {
+  // Sets without usable cards were always left out without comment.
+  const sets = readRows(data.sets, normalizeSet, (s) => s.id)
+  const folders = readRows(data.folders, normalizeFolder, (f) => f.id)
+  const progress = readRows(data.progress, normalizeProgress, (p) => `${p.setId} ${p.termId}`)
+  const modeStats = readRows(data.modeStats, normalizeModeStats, (m) => m.id)
+  const banks = readRows(data.questionBanks, normalizeBank, (b) => b.id)
+  const questions = readRows(data.questions, normalizeQuestion, (q) => `${q.bankId} ${q.id}`)
+  const attempts = readRows(data.examAttempts, normalizeAttempt, (a) => a.id)
+  const answered = readRows(
+    data.questionProgress,
+    normalizeQuestionProgress,
+    (p) => `${p.bankId} ${p.questionId}`,
+  )
+  const sessions = readRows(data.examSessions, normalizeSession, (s) => s.id)
+  const settings = normalizeSettings(data.settings)
+
+  if (sets.rows.length === 0 && banks.rows.length === 0) {
+    return { ok: false, error: t.backup.emptyLibrary }
+  }
+
+  let skipped = [folders, progress, modeStats, banks, questions, attempts, answered, sessions]
+    .map((table) => table.skipped)
+    .reduce((a, b) => a + b, 0)
+
+  await db.transaction('rw', db.tables, async () => {
+    await db.folders.bulkPut(folders.rows)
+    const folderIds = new Set(await db.folders.toCollection().primaryKeys())
+    // A folder that is nowhere to be found would hide the set from "no folder".
+    const filed = <T extends { folderId?: string }>(row: T): T =>
+      row.folderId && !folderIds.has(row.folderId) ? { ...row, folderId: undefined } : row
+
+    await db.sets.bulkPut(sets.rows.map(filed))
+    await db.progress.bulkPut(progress.rows)
+    await db.modeStats.bulkPut(modeStats.rows)
+
+    // The bank in the file is the whole bank: questions left over from the one
+    // on this device would be mixed into it.
+    const inFile = new Set(banks.rows.map((b) => b.id))
+    const ofBanks = questions.rows.filter((q) => inFile.has(q.bankId))
+    skipped += questions.rows.length - ofBanks.length
+    const count = new Map<string, number>()
+    for (const q of ofBanks) count.set(q.bankId, (count.get(q.bankId) ?? 0) + 1)
+    const onDevice = await db.questionBanks.bulkGet([...inFile])
+    await db.questions.where('bankId').anyOf([...inFile]).delete()
+    await db.questionBanks.bulkPut(
+      banks.rows.map((bank, i) => ({
+        ...filed(bank),
+        questionCount: count.get(bank.id) ?? 0,
+        // Still counts upwards when an older copy replaces a newer one.
+        revision: Math.max(bank.revision, (onDevice[i]?.revision ?? 0) + (onDevice[i] ? 1 : 0)),
+      })),
+    )
+    await db.questions.bulkPut(ofBanks)
+
+    // Rows about a bank that is not there could never be seen or deleted.
+    const owned = <T extends { bankId: string }>(rows: T[]): T[] => {
+      const kept = rows.filter((row) => inFile.has(row.bankId))
+      skipped += rows.length - kept.length
+      return kept
+    }
+    await db.examAttempts.bulkPut(owned(attempts.rows))
+
+    const newerProgress: QuestionProgress[] = []
+    for (const row of owned(answered.rows)) {
+      const local = await db.questionProgress.get([row.bankId, row.questionId] as never)
+      if (!local || row.lastAnsweredAt >= local.lastAnsweredAt) newerProgress.push(row)
+    }
+    await db.questionProgress.bulkPut(newerProgress)
+
+    for (const row of owned(sessions.rows)) {
+      const local = await db.examSessions.get(row.id)
+      if (local && (local.status === 'submitted' || local.revision >= row.revision)) continue
+      if (row.status === 'in_progress') {
+        // The exam was submitted, and its session is gone or was never here.
+        const done = await db.examAttempts
+          .where('bankId')
+          .equals(row.bankId)
+          .filter((a) => a.mode === row.mode && a.startedAt === row.startedAt)
+          .count()
+        const active = await db.examSessions
+          .where('bankId')
+          .equals(row.bankId)
+          .filter((s) => s.id !== row.id && s.mode === row.mode && s.status === 'in_progress')
+          .count()
+        if (done > 0 || active > 0) continue
+      }
+      await db.examSessions.put(row)
+    }
+
+    if (Object.keys(settings).length > 0) {
+      const local = await db.settings.get('singleton')
+      await db.settings.put({ ...DEFAULT_SETTINGS, ...local, ...settings, id: 'singleton' })
+    }
+  })
+
+  return {
+    ok: true,
+    sets: sets.rows.length,
+    ...(banks.rows.length > 0 ? { banks: banks.rows.length } : {}),
+    ...(skipped > 0 ? { skipped } : {}),
+    kind: 'library',
+  }
 }
 
 export async function wipeLibrary(): Promise<void> {
