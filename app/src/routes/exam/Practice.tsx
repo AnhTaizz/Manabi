@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
-import { Button } from '../../components/ui/Button'
+import { Button, ButtonLink } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Toggle } from '../../components/ui/Toggle'
@@ -10,14 +10,17 @@ import { IconCheck, IconClose } from '../../components/ui/Icon'
 import NotFound from '../NotFound'
 import { useAsync } from '../../hooks/useAsync'
 import { useKeyboard } from '../../hooks/useKeyboard'
+import { useSessionSaver } from '../../hooks/useSessionSaver'
 import { t } from '../../i18n/vi'
 import { getQuestionBank, listBankProgress, listBankQuestions } from '../../store/questionBanks'
 import {
+  ActiveSessionError,
+  SessionConflictError,
+  SessionGoneError,
   abandonExamSession,
   createExamSession,
   getActiveSessionForBank,
   getExamSession,
-  saveExamSession,
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
@@ -34,11 +37,32 @@ export default function Practice() {
   const { value: questions = [] } = useAsync(() => listBankQuestions(id), [id])
   const { value: progress = new Map() } = useAsync(() => listBankProgress(id), [id])
 
-  const [session, setSession] = useState<ExamSession | null>(null)
-  const [checkedExisting, setCheckedExisting] = useState(() => Boolean(retryIds?.length))
-  const [conflictRemote, setConflictRemote] = useState<ExamSession | null>(null)
+  const {
+    session,
+    latestRef,
+    mountedRef,
+    conflictRemote,
+    setConflictRemote,
+    submittedElsewhere,
+    setSubmittedElsewhere,
+    sessionGone,
+    setSessionGone,
+    saveError,
+    resetSession,
+    persist,
+    retrySave,
+    waitForIdle,
+  } = useSessionSaver()
+
+  const [checkedExisting, setCheckedExisting] = useState(false)
   const [confirmAbandon, setConfirmAbandon] = useState(false)
+  const [pendingRetry, setPendingRetry] = useState<{
+    existing: ExamSession
+    ids: QuestionId[]
+  } | null>(null)
+  const [pendingActive, setPendingActive] = useState<ExamSession | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [excludedNotice, setExcludedNotice] = useState(0)
 
   // Setup state
   const [scope, setScope] = useState<ExamScope>(retryIds?.length ? 'custom_ids' : 'all')
@@ -57,58 +81,98 @@ export default function Practice() {
     return [...s]
   }, [questions])
 
-  // Resume active practice session unless explicitly retrying wrong questions
+  // On mount: always inspect existing active practice session first.
+  // If arriving from "Làm lại câu sai", consume location.state immediately so F5 reload
+  // resumes the saved retry session instead of wiping answers, and never silently drop
+  // an unrelated in-progress practice session.
   useEffect(() => {
     if (!id || checkedExisting) return
-    void getActiveSessionForBank(id, 'practice').then((found) => {
-      if (found) setSession(found)
+    if (retryIds?.length && (!bank || questions.length === 0)) return
+    let alive = true
+    void getActiveSessionForBank(id, 'practice').then(async (found) => {
+      if (!alive) return
+      if (retryIds?.length && bank) {
+        // Clear retryQuestionIds from history.state so F5 reload resumes IndexedDB session.
+        navigate(location.pathname, { replace: true, state: null })
+        const { snapshots } = selectExamQuestions(questions, progress, {
+          scope: 'custom_ids',
+          customQuestionIds: retryIds,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        })
+        if (snapshots.length === 0) {
+          if (found) resetSession(found)
+          else setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
+          setCheckedExisting(true)
+          return
+        }
+        const sameAsFound =
+          found &&
+          found.questions.length === snapshots.length &&
+          found.questions.every((q, i) => q.questionId === snapshots[i].questionId)
+        if (found && !sameAsFound) {
+          resetSession(found)
+          setPendingRetry({ existing: found, ids: retryIds })
+          setCheckedExisting(true)
+          return
+        }
+        if (found && sameAsFound) {
+          resetSession(found)
+          setCheckedExisting(true)
+          return
+        }
+        try {
+          const created = await createExamSession({
+            bank,
+            mode: 'practice',
+            questions: snapshots,
+            showExplanation: true,
+          })
+          if (alive) resetSession(created)
+        } catch (err) {
+          if (alive && err instanceof ActiveSessionError) {
+            resetSession(err.active)
+            setPendingRetry({ existing: err.active, ids: retryIds })
+          }
+        }
+        if (alive) setCheckedExisting(true)
+        return
+      }
+      if (found) resetSession(found)
       setCheckedExisting(true)
     })
-  }, [id, checkedExisting])
-
-  // Auto-start when arriving from "Làm lại câu sai"
-  useEffect(() => {
-    if (!bank || questions.length === 0 || !retryIds?.length || session) return
-    const { snapshots } = selectExamQuestions(questions, progress, {
-      scope: 'custom_ids',
-      customQuestionIds: retryIds,
-      shuffleQuestions: false,
-      shuffleOptions: false,
-    })
-    if (snapshots.length === 0) return
-    void createExamSession({
-      bank,
-      mode: 'practice',
-      questions: snapshots,
-      showExplanation: true,
-    }).then(setSession)
-  }, [bank, questions, progress, retryIds, session])
+    return () => {
+      alive = false
+    }
+  }, [id, checkedExisting, retryIds, bank, questions, progress, navigate, location.pathname, resetSession])
 
   // Subscribe to multi-tab updates
+  const sessionId = session?.id
   useEffect(() => {
-    if (!session) return
-    return subscribeSessionSync(session.id, () => {
-      void getExamSession(session.id).then((remote) => {
-        if (remote && remote.revision > session.revision) setConflictRemote(remote)
+    if (!sessionId) return
+    return subscribeSessionSync(sessionId, () => {
+      void getExamSession(sessionId).then((remote) => {
+        if (!mountedRef.current) return
+        if (!remote) {
+          setSessionGone(true)
+        } else if (remote.status === 'submitted') {
+          setSubmittedElsewhere(remote)
+          setConflictRemote(null)
+        } else if (latestRef.current && remote.revision > latestRef.current.revision) {
+          setConflictRemote(remote)
+        }
       })
     })
-  }, [session])
+  }, [sessionId, latestRef, mountedRef, setConflictRemote, setSessionGone, setSubmittedElsewhere])
 
-  const persist = useCallback(async (next: ExamSession, force = false) => {
-    setSession(next)
-    const res = await saveExamSession(next, { force })
-    if (res.ok) {
-      setSession(res.session)
-      setConflictRemote(null)
-    } else {
-      setConflictRemote(res.remote)
-    }
-  }, [])
-
-  const start = async () => {
+  const start = async (replace = false) => {
     if (!bank) return
     setSetupError('')
-    const { snapshots } = selectExamQuestions(questions, progress, {
+    if (scope === 'chapter' && !chapter) {
+      setSetupError(t.exam.selectChapterError)
+      return
+    }
+    const { snapshots, excludedUngradableCount } = selectExamQuestions(questions, progress, {
       scope,
       rangeStart,
       rangeEnd,
@@ -122,15 +186,51 @@ export default function Practice() {
       setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
       return
     }
-    const created = await createExamSession({
-      bank,
-      mode: 'practice',
-      questions: snapshots,
-      showExplanation,
-    })
-    setSession(created)
+    try {
+      const created = await createExamSession(
+        {
+          bank,
+          mode: 'practice',
+          questions: snapshots,
+          showExplanation,
+        },
+        { replace },
+      )
+      setPendingActive(null)
+      setExcludedNotice(excludedUngradableCount)
+      resetSession(created)
+    } catch (err) {
+      if (err instanceof ActiveSessionError) {
+        setPendingActive(err.active)
+      } else {
+        setSetupError(err instanceof Error ? err.message : 'Không thể bắt đầu phiên luyện tập.')
+      }
+    }
   }
 
+  const startPendingRetry = async () => {
+    if (!bank || !pendingRetry) return
+    const { snapshots } = selectExamQuestions(questions, progress, {
+      scope: 'custom_ids',
+      customQuestionIds: pendingRetry.ids,
+      shuffleQuestions: false,
+      shuffleOptions: false,
+    })
+    setPendingRetry(null)
+    if (snapshots.length === 0) return
+    const created = await createExamSession(
+      {
+        bank,
+        mode: 'practice',
+        questions: snapshots,
+        showExplanation: true,
+      },
+      { replace: true },
+    )
+    resetSession(created)
+  }
+
+  const locked = Boolean(submittedElsewhere || sessionGone)
   const current = session?.questions[session.currentIndex]
   const isChecked = current ? session!.checkedIds.includes(current.questionId) : false
   const selected = current ? (session!.answers[current.questionId] ?? []) : []
@@ -138,60 +238,73 @@ export default function Practice() {
 
   const toggleOption = useCallback(
     (optId: string) => {
-      if (!session || !current || isChecked) return
-      const prev = session.answers[current.questionId] ?? []
+      const cur = latestRef.current
+      if (!cur || !current || isChecked || locked) return
+      const prev = cur.answers[current.questionId] ?? []
       const nextPicked =
         current.type === 'multiple_choice'
           ? prev.includes(optId)
             ? prev.filter((x) => x !== optId)
             : [...prev, optId]
           : [optId]
-      void persist({
-        ...session,
-        answers: { ...session.answers, [current.questionId]: nextPicked },
+      persist({
+        ...cur,
+        answers: { ...cur.answers, [current.questionId]: nextPicked },
       })
     },
-    [session, current, isChecked, persist],
+    [latestRef, current, isChecked, locked, persist],
   )
 
   const confirmCurrent = useCallback(() => {
-    if (!session || !current || isChecked || selected.length === 0) return
-    void persist({
-      ...session,
-      checkedIds: [...session.checkedIds, current.questionId],
+    const cur = latestRef.current
+    if (!cur || !current || isChecked || selected.length === 0 || locked) return
+    persist({
+      ...cur,
+      checkedIds: [...cur.checkedIds, current.questionId],
     })
-  }, [session, current, isChecked, selected.length, persist])
+  }, [latestRef, current, isChecked, selected.length, locked, persist])
 
   const go = useCallback(
     (idx: number) => {
-      if (!session) return
-      const clamped = Math.max(0, Math.min(session.questions.length - 1, idx))
-      void persist({ ...session, currentIndex: clamped })
+      const cur = latestRef.current
+      if (!cur || locked) return
+      const clamped = Math.max(0, Math.min(cur.questions.length - 1, idx))
+      persist({ ...cur, currentIndex: clamped })
     },
-    [session, persist],
+    [latestRef, locked, persist],
   )
 
   const toggleFlag = useCallback(() => {
-    if (!session || !current) return
-    const exists = session.flaggedIds.includes(current.questionId)
-    void persist({
-      ...session,
+    const cur = latestRef.current
+    if (!cur || !current || locked) return
+    const exists = cur.flaggedIds.includes(current.questionId)
+    persist({
+      ...cur,
       flaggedIds: exists
-        ? session.flaggedIds.filter((x) => x !== current.questionId)
-        : [...session.flaggedIds, current.questionId],
+        ? cur.flaggedIds.filter((x) => x !== current.questionId)
+        : [...cur.flaggedIds, current.questionId],
     })
-  }, [session, current, persist])
+  }, [latestRef, current, locked, persist])
 
   const finish = useCallback(async () => {
-    if (!session || submitting) return
+    const cur = latestRef.current
+    if (!cur || submitting || locked) return
     setSubmitting(true)
     try {
-      const attempt = await submitExamSession(session.id)
-      navigate(`/bank/${id}/result/${attempt.id}`, { replace: true })
+      await waitForIdle()
+      const fresh = latestRef.current ?? cur
+      const attempt = await submitExamSession(fresh.id, { local: fresh })
+      if (mountedRef.current) {
+        navigate(`/bank/${id}/result/${attempt.id}`, { replace: true })
+      }
+    } catch (err) {
+      if (!mountedRef.current) return
+      if (err instanceof SessionConflictError) setConflictRemote(err.remote)
+      else if (err instanceof SessionGoneError) setSessionGone(true)
     } finally {
-      setSubmitting(false)
+      if (mountedRef.current) setSubmitting(false)
     }
-  }, [session, submitting, navigate, id])
+  }, [latestRef, submitting, locked, waitForIdle, mountedRef, navigate, id, setConflictRemote, setSessionGone])
 
   useKeyboard(
     {
@@ -199,7 +312,7 @@ export default function Practice() {
       ArrowRight: () => session && go(session.currentIndex + 1),
       f: () => toggleFlag(),
       Enter: () => {
-        if (!session || !current) return
+        if (!session || !current || locked) return
         if (!isChecked && selected.length > 0) confirmCurrent()
         else if (isChecked && session.currentIndex < session.questions.length - 1) {
           go(session.currentIndex + 1)
@@ -210,7 +323,7 @@ export default function Practice() {
       '3': () => current?.options[2] && toggleOption(current.options[2].id),
       '4': () => current?.options[3] && toggleOption(current.options[3].id),
     },
-    Boolean(session),
+    Boolean(session) && !locked,
   )
 
   if (loading || !checkedExisting) return <ModeLoading />
@@ -228,7 +341,7 @@ export default function Practice() {
           : undefined
       }
       actions={
-        session && (
+        session && !locked && (
           <Button
             variant="ghost"
             size="sm"
@@ -250,8 +363,9 @@ export default function Practice() {
             )}
             <div className="mt-5 space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
+                <label htmlFor="practice-scope" className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
                 <select
+                  id="practice-scope"
                   aria-label={t.exam.scope}
                   value={scope}
                   onChange={(e) => setScope(e.target.value as ExamScope)}
@@ -269,8 +383,9 @@ export default function Practice() {
               {scope === 'range' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
+                    <label htmlFor="practice-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
                     <Input
+                      id="practice-range-start"
                       type="number"
                       min={1}
                       max={questions.length}
@@ -279,8 +394,9 @@ export default function Practice() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
+                    <label htmlFor="practice-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
                     <Input
+                      id="practice-range-end"
                       type="number"
                       min={1}
                       max={questions.length}
@@ -293,8 +409,9 @@ export default function Practice() {
 
               {scope === 'chapter' && (
                 <div>
-                  <label className="mb-1 block text-xs font-semibold">Chọn chương</label>
+                  <label htmlFor="practice-chapter" className="mb-1 block text-xs font-semibold">Chọn chương</label>
                   <select
+                    id="practice-chapter"
                     aria-label="Chọn chương"
                     value={chapter}
                     onChange={(e) => setChapter(e.target.value)}
@@ -311,10 +428,11 @@ export default function Practice() {
               )}
 
               <div>
-                <label className="mb-1 block text-sm font-semibold">
+                <label htmlFor="practice-count" className="mb-1 block text-sm font-semibold">
                   {t.exam.questionCount} (0 = tất cả)
                 </label>
                 <Input
+                  id="practice-count"
                   type="number"
                   min={0}
                   max={questions.length}
@@ -342,7 +460,7 @@ export default function Practice() {
                 />
               </div>
 
-              <Button size="lg" className="w-full" onClick={() => void start()}>
+              <Button size="lg" className="w-full" onClick={() => void start(false)}>
                 {t.exam.startPractice}
               </Button>
             </div>
@@ -350,14 +468,60 @@ export default function Practice() {
         ) : (
           current && (
             <div className="space-y-5">
-              {conflictRemote && (
+              {excludedNotice > 0 && (
+                <p role="status" className="rounded-xl bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink">
+                  {t.exam.ungradableExcluded(excludedNotice)}
+                </p>
+              )}
+
+              {submittedElsewhere && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-soft px-4 py-3 text-sm font-semibold text-indigo-ink">
+                  <span>{t.exam.submittedElsewhere}</span>
+                  {submittedElsewhere.attemptId && (
+                    <ButtonLink
+                      size="sm"
+                      to={`/bank/${id}/result/${submittedElsewhere.attemptId}`}
+                    >
+                      {t.exam.viewResult}
+                    </ButtonLink>
+                  )}
+                </div>
+              )}
+
+              {sessionGone && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                  <span>{t.exam.sessionGone}</span>
+                  <ButtonLink size="sm" variant="secondary" to={`/bank/${id}`}>
+                    {t.exam.backToBank}
+                  </ButtonLink>
+                </div>
+              )}
+
+              {saveError && !locked && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                  <span>{saveError}</span>
+                  <Button size="sm" variant="secondary" onClick={retrySave}>
+                    {t.exam.saveRetry}
+                  </Button>
+                </div>
+              )}
+
+              {conflictRemote && !locked && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-lemon-soft px-4 py-3 text-sm font-semibold text-lemon-ink">
                   <span>{t.exam.conflictBanner}</span>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => { setSession(conflictRemote); setConflictRemote(null) }}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => resetSession(conflictRemote)}
+                    >
                       {t.exam.loadRemote}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => void persist(session, true)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => latestRef.current && persist(latestRef.current, true)}
+                    >
                       {t.exam.keepLocal}
                     </Button>
                   </div>
@@ -369,7 +533,7 @@ export default function Practice() {
                   Câu {session.currentIndex + 1} / {session.questions.length}
                   <span className="ml-2 font-normal text-xs">(gốc #{current.originalIndex})</span>
                 </span>
-                <Button variant={isFlagged ? 'secondary' : 'ghost'} size="sm" onClick={toggleFlag}>
+                <Button variant={isFlagged ? 'secondary' : 'ghost'} size="sm" disabled={locked} onClick={toggleFlag}>
                   {isFlagged ? t.exam.unflag : t.exam.flag}
                 </Button>
               </div>
@@ -398,7 +562,7 @@ export default function Practice() {
                       <button
                         key={opt.id}
                         type="button"
-                        disabled={isChecked}
+                        disabled={isChecked || locked}
                         onClick={() => toggleOption(opt.id)}
                         className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors ${cls}`}
                       >
@@ -444,26 +608,26 @@ export default function Practice() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Button
                   variant="secondary"
-                  disabled={session.currentIndex === 0}
+                  disabled={session.currentIndex === 0 || locked}
                   onClick={() => go(session.currentIndex - 1)}
                 >
                   {t.exam.prevQuestion}
                 </Button>
                 <div className="flex items-center gap-2">
                   {!isChecked ? (
-                    <Button disabled={selected.length === 0} onClick={confirmCurrent}>
+                    <Button disabled={selected.length === 0 || locked} onClick={confirmCurrent}>
                       {t.exam.checkAnswer}
                     </Button>
                   ) : session.currentIndex < session.questions.length - 1 ? (
-                    <Button onClick={() => go(session.currentIndex + 1)}>
+                    <Button disabled={locked} onClick={() => go(session.currentIndex + 1)}>
                       {t.exam.nextQuestion}
                     </Button>
                   ) : (
-                    <Button disabled={submitting} onClick={() => void finish()}>
+                    <Button disabled={submitting || locked} onClick={() => void finish()}>
                       {t.exam.finish}
                     </Button>
                   )}
-                  <Button variant="ghost" disabled={submitting} onClick={() => void finish()}>
+                  <Button variant="ghost" disabled={submitting || locked} onClick={() => void finish()}>
                     {t.exam.submit}
                   </Button>
                 </div>
@@ -472,6 +636,7 @@ export default function Practice() {
           )
         )}
       </div>
+
       <Modal
         open={confirmAbandon}
         onClose={() => setConfirmAbandon(false)}
@@ -486,7 +651,7 @@ export default function Practice() {
               onClick={async () => {
                 if (session) await abandonExamSession(session.id)
                 setConfirmAbandon(false)
-                setSession(null)
+                resetSession(null)
               }}
             >
               Bỏ phiên hiện tại
@@ -497,6 +662,63 @@ export default function Practice() {
         <p className="text-sm text-[var(--oq-text-soft)]">
           Các câu trả lời trong phiên luyện tập đang làm dở sẽ bị xóa.
         </p>
+      </Modal>
+
+      <Modal
+        open={pendingRetry !== null}
+        onClose={() => setPendingRetry(null)}
+        title={t.exam.retryConfirmTitle}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPendingRetry(null)}>
+              {t.exam.resumeExisting}
+            </Button>
+            <Button variant="danger" onClick={() => void startPendingRetry()}>
+              {t.exam.startRetryAnyway}
+            </Button>
+          </>
+        }
+      >
+        {pendingRetry && (
+          <p className="text-sm text-[var(--oq-text-soft)]">
+            {t.exam.retryConfirmBody(
+              Object.keys(pendingRetry.existing.answers).length,
+              pendingRetry.existing.questions.length,
+            )}
+          </p>
+        )}
+      </Modal>
+
+      <Modal
+        open={pendingActive !== null}
+        onClose={() => setPendingActive(null)}
+        title={t.exam.activeSessionTitle}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (pendingActive) resetSession(pendingActive)
+                setPendingActive(null)
+              }}
+            >
+              {t.exam.resumeExisting}
+            </Button>
+            <Button variant="danger" onClick={() => void start(true)}>
+              {t.exam.replaceExisting}
+            </Button>
+          </>
+        }
+      >
+        {pendingActive && (
+          <p className="text-sm text-[var(--oq-text-soft)]">
+            {t.exam.activeSessionBody(
+              t.banks.practice,
+              Object.keys(pendingActive.answers).length,
+              pendingActive.questions.length,
+            )}
+          </p>
+        )}
       </Modal>
     </ModeChrome>
   )

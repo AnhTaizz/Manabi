@@ -2,20 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
-import { Button } from '../../components/ui/Button'
+import { Button, ButtonLink } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Toggle } from '../../components/ui/Toggle'
 import NotFound from '../NotFound'
 import { useAsync } from '../../hooks/useAsync'
+import { useSessionSaver } from '../../hooks/useSessionSaver'
 import { t } from '../../i18n/vi'
 import { getQuestionBank, listBankProgress, listBankQuestions } from '../../store/questionBanks'
 import {
+  ActiveSessionError,
+  SessionConflictError,
+  SessionGoneError,
   abandonExamSession,
   createExamSession,
   getActiveSessionForBank,
   getExamSession,
-  saveExamSession,
+  isPastDeadline,
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
@@ -37,14 +41,16 @@ export default function MockExam() {
   const { value: questions = [] } = useAsync(() => listBankQuestions(id), [id])
   const { value: progress = new Map() } = useAsync(() => listBankProgress(id), [id])
 
-  const [session, setSession] = useState<ExamSession | null>(null)
   const [checkedExisting, setCheckedExisting] = useState(false)
-  const [conflictRemote, setConflictRemote] = useState<ExamSession | null>(null)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [confirmAbandon, setConfirmAbandon] = useState(false)
+  const [pendingActive, setPendingActive] = useState<ExamSession | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
   const autoSubmittedRef = useRef(false)
+  const retryCountRef = useRef(0)
+  const questionTopRef = useRef<HTMLDivElement>(null)
 
   // Setup state
   const [scope, setScope] = useState<ExamScope>('all')
@@ -57,6 +63,34 @@ export default function MockExam() {
   const [shuffleOptions, setShuffleOptions] = useState(false)
   const [setupError, setSetupError] = useState('')
 
+  const doSubmitRef = useRef<(sessionId: string, opts?: { merge?: boolean }) => Promise<void>>(
+    async () => {},
+  )
+
+  const {
+    session,
+    latestRef,
+    mountedRef,
+    conflictRemote,
+    setConflictRemote,
+    submittedElsewhere,
+    setSubmittedElsewhere,
+    sessionGone,
+    setSessionGone,
+    saveError,
+    resetSession,
+    persist,
+    retrySave,
+    waitForIdle,
+  } = useSessionSaver({
+    onExpired: (expiredSession) => {
+      if (!autoSubmittedRef.current) {
+        autoSubmittedRef.current = true
+        void doSubmitRef.current(expiredSession.id, { merge: true })
+      }
+    },
+  })
+
   const chapters = useMemo(() => {
     const s = new Set<string>()
     for (const q of questions) if (q.chapter) s.add(q.chapter)
@@ -64,40 +98,77 @@ export default function MockExam() {
   }, [questions])
 
   const doSubmit = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, opts?: { merge?: boolean }) => {
       if (submitting) return
       setSubmitting(true)
       setConfirmSubmit(false)
+      setSubmitError('')
       try {
-        const attempt = await submitExamSession(sessionId)
-        navigate(`/bank/${id}/result/${attempt.id}`, { replace: true })
+        await waitForIdle()
+        const local = latestRef.current ?? undefined
+        const attempt = await submitExamSession(sessionId, {
+          local,
+          merge: opts?.merge,
+        })
+        if (mountedRef.current) {
+          navigate(`/bank/${id}/result/${attempt.id}`, { replace: true })
+        }
+      } catch (err) {
+        if (!mountedRef.current) return
+        if (err instanceof SessionConflictError) {
+          setConflictRemote(err.remote)
+        } else if (err instanceof SessionGoneError) {
+          setSessionGone(true)
+        } else {
+          setSubmitError(t.exam.autoSubmitFailed)
+          if (opts?.merge && retryCountRef.current < 3) {
+            retryCountRef.current += 1
+            const delay = 1000 * 2 ** (retryCountRef.current - 1)
+            window.setTimeout(() => {
+              if (!mountedRef.current) return
+              autoSubmittedRef.current = false
+              void doSubmitRef.current(sessionId, { merge: true })
+            }, delay)
+          } else {
+            autoSubmittedRef.current = false
+          }
+        }
       } finally {
-        setSubmitting(false)
+        if (mountedRef.current) setSubmitting(false)
       }
     },
-    [submitting, navigate, id],
+    [submitting, waitForIdle, latestRef, mountedRef, navigate, id, setConflictRemote, setSessionGone],
   )
+  useEffect(() => {
+    doSubmitRef.current = doSubmit
+  }, [doSubmit])
 
   useEffect(() => {
     if (!id || checkedExisting) return
     void getActiveSessionForBank(id, 'exam').then((found) => {
-      if (found) setSession(found)
+      if (found) {
+        resetSession(found)
+        setNowMs(Date.now())
+      }
       setCheckedExisting(true)
     })
-  }, [id, checkedExisting])
+  }, [id, checkedExisting, resetSession])
 
   // Absolute deadline timer + visibilitychange sync + auto-submit on expiry
   useEffect(() => {
     if (!session?.deadlineAt) return
     const deadline = session.deadlineAt
+    const sessionId = session.id
     const tick = () => {
       const currentNow = Date.now()
       setNowMs(currentNow)
       if (deadline - currentNow <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true
-        void doSubmit(session.id)
+        void doSubmitRef.current(sessionId, { merge: true })
       }
     }
+    // Check immediately in case the session was reopened after the deadline.
+    tick()
     const timer = window.setInterval(tick, 500)
     const onVis = () => tick()
     document.addEventListener('visibilitychange', onVis)
@@ -105,34 +176,44 @@ export default function MockExam() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [session?.deadlineAt, session?.id, doSubmit])
+  }, [session?.deadlineAt, session?.id])
 
-  const remainingMs = session?.deadlineAt ? Math.max(0, session.deadlineAt - nowMs) : null
+  const maxDurationMs = session?.durationMinutes ? session.durationMinutes * 60_000 : null
+  const remainingMs = session?.deadlineAt
+    ? Math.max(
+        0,
+        maxDurationMs !== null
+          ? Math.min(maxDurationMs, session.deadlineAt - nowMs)
+          : session.deadlineAt - nowMs,
+      )
+    : null
 
   // Multi-tab sync
+  const sessionId = session?.id
   useEffect(() => {
-    if (!session) return
-    return subscribeSessionSync(session.id, () => {
-      void getExamSession(session.id).then((remote) => {
-        if (remote && remote.revision > session.revision) setConflictRemote(remote)
+    if (!sessionId) return
+    return subscribeSessionSync(sessionId, () => {
+      void getExamSession(sessionId).then((remote) => {
+        if (!mountedRef.current) return
+        if (!remote) {
+          setSessionGone(true)
+        } else if (remote.status === 'submitted') {
+          setSubmittedElsewhere(remote)
+          setConflictRemote(null)
+        } else if (latestRef.current && remote.revision > latestRef.current.revision) {
+          setConflictRemote(remote)
+        }
       })
     })
-  }, [session])
+  }, [sessionId, latestRef, mountedRef, setConflictRemote, setSessionGone, setSubmittedElsewhere])
 
-  const persist = useCallback(async (next: ExamSession, force = false) => {
-    setSession(next)
-    const res = await saveExamSession(next, { force })
-    if (res.ok) {
-      setSession(res.session)
-      setConflictRemote(null)
-    } else {
-      setConflictRemote(res.remote)
-    }
-  }, [])
-
-  const start = async () => {
+  const start = async (replace = false) => {
     if (!bank) return
     setSetupError('')
+    if (scope === 'chapter' && !chapter) {
+      setSetupError(t.exam.selectChapterError)
+      return
+    }
     const { snapshots } = selectExamQuestions(questions, progress, {
       scope,
       rangeStart,
@@ -147,20 +228,35 @@ export default function MockExam() {
       return
     }
     autoSubmittedRef.current = false
-    setNowMs(Date.now())
-    const created = await createExamSession({
-      bank,
-      mode: 'exam',
-      questions: snapshots,
-      showExplanation: false,
-      durationMinutes: durationMinutes > 0 ? durationMinutes : null,
-    })
-    setSession(created)
+    retryCountRef.current = 0
+    try {
+      const created = await createExamSession(
+        {
+          bank,
+          mode: 'exam',
+          questions: snapshots,
+          showExplanation: false,
+          durationMinutes: durationMinutes > 0 ? durationMinutes : null,
+        },
+        { replace },
+      )
+      setPendingActive(null)
+      setNowMs(created.startedAt)
+      resetSession(created)
+    } catch (err) {
+      if (err instanceof ActiveSessionError) {
+        setPendingActive(err.active)
+      } else {
+        setSetupError(err instanceof Error ? err.message : 'Không thể bắt đầu bài thi thử.')
+      }
+    }
   }
 
   if (loading || !checkedExisting) return <ModeLoading />
   if (!bank) return <NotFound />
 
+  const isExpired = session ? isPastDeadline(session, nowMs) : false
+  const locked = Boolean(submittedElsewhere || sessionGone || isExpired)
   const current = session?.questions[session.currentIndex]
   const selected = current ? (session!.answers[current.questionId] ?? []) : []
   const isFlagged = current ? session!.flaggedIds.includes(current.questionId) : false
@@ -173,6 +269,13 @@ export default function MockExam() {
     session?.durationMinutes &&
     remainingMs > 0 &&
     remainingMs <= Math.min(5 * 60_000, session.durationMinutes * 60_000 * 0.2)
+
+  const jumpToQuestion = (idx: number) => {
+    const cur = latestRef.current
+    if (!cur || locked) return
+    persist({ ...cur, currentIndex: idx })
+    questionTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <ModeChrome
@@ -191,7 +294,7 @@ export default function MockExam() {
                 role="timer"
                 className={
                   'rounded-lg px-2.5 py-1 text-sm font-bold tabular-nums ' +
-                  (isTimeLow
+                  (isTimeLow || isExpired
                     ? 'bg-coral-soft text-coral-ink'
                     : 'bg-[var(--oq-surface)] text-[var(--oq-text)]')
                 }
@@ -199,7 +302,7 @@ export default function MockExam() {
                 {formatClock(remainingMs)}
               </span>
             )}
-            <Button size="sm" disabled={submitting} onClick={() => setConfirmSubmit(true)}>
+            <Button size="sm" disabled={submitting || Boolean(submittedElsewhere || sessionGone)} onClick={() => setConfirmSubmit(true)}>
               {t.exam.submit}
             </Button>
           </div>
@@ -217,8 +320,9 @@ export default function MockExam() {
             )}
             <div className="mt-5 space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
+                <label htmlFor="exam-scope" className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
                 <select
+                  id="exam-scope"
                   aria-label={t.exam.scope}
                   value={scope}
                   onChange={(e) => setScope(e.target.value as ExamScope)}
@@ -235,8 +339,9 @@ export default function MockExam() {
               {scope === 'range' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
+                    <label htmlFor="exam-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
                     <Input
+                      id="exam-range-start"
                       type="number"
                       min={1}
                       max={questions.length}
@@ -245,8 +350,9 @@ export default function MockExam() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
+                    <label htmlFor="exam-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
                     <Input
+                      id="exam-range-end"
                       type="number"
                       min={1}
                       max={questions.length}
@@ -258,27 +364,32 @@ export default function MockExam() {
               )}
 
               {scope === 'chapter' && (
-                <select
-                  aria-label="Chọn chương"
-                  value={chapter}
-                  onChange={(e) => setChapter(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm"
-                >
-                  <option value="">— Chọn chương —</option>
-                  {chapters.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                <div>
+                  <label htmlFor="exam-chapter" className="mb-1 block text-xs font-semibold">Chọn chương</label>
+                  <select
+                    id="exam-chapter"
+                    aria-label="Chọn chương"
+                    value={chapter}
+                    onChange={(e) => setChapter(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm"
+                  >
+                    <option value="">— Chọn chương —</option>
+                    {chapters.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-semibold">
+                  <label htmlFor="exam-count" className="mb-1 block text-sm font-semibold">
                     {t.exam.questionCount} (0 = tất cả)
                   </label>
                   <Input
+                    id="exam-count"
                     type="number"
                     min={0}
                     max={questions.length}
@@ -287,10 +398,11 @@ export default function MockExam() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-semibold">
+                  <label htmlFor="exam-duration" className="mb-1 block text-sm font-semibold">
                     {t.exam.timeLimit} (0 = {t.exam.noTimeLimit})
                   </label>
                   <Input
+                    id="exam-duration"
                     type="number"
                     min={0}
                     max={300}
@@ -314,29 +426,75 @@ export default function MockExam() {
                 />
               </div>
 
-              <Button size="lg" className="w-full" onClick={() => void start()}>
+              <Button size="lg" className="w-full" onClick={() => void start(false)}>
                 {t.exam.startExam}
               </Button>
             </div>
           </div>
         ) : (
           current && (
-            <div className="grid gap-6 lg:grid-cols-[1fr_240px]">
-              <div className="space-y-4">
+            <div ref={questionTopRef} className="grid gap-6 lg:grid-cols-[1fr_240px]">
+              <div className="min-w-0 space-y-4">
                 {isTimeLow && (
                   <p role="alert" className="rounded-xl bg-coral-soft px-4 py-2.5 text-sm font-bold text-coral-ink">
                     {t.exam.timeLow} ({formatClock(remainingMs!)})
                   </p>
                 )}
 
-                {conflictRemote && (
+                {submitError && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                    <span>{submitError}</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={submitting}
+                      onClick={() => void doSubmit(session.id, { merge: isExpired })}
+                    >
+                      {t.exam.retrySubmit}
+                    </Button>
+                  </div>
+                )}
+
+                {submittedElsewhere && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-soft px-4 py-3 text-sm font-semibold text-indigo-ink">
+                    <span>{t.exam.submittedElsewhere}</span>
+                    {submittedElsewhere.attemptId && (
+                      <ButtonLink
+                        size="sm"
+                        to={`/bank/${id}/result/${submittedElsewhere.attemptId}`}
+                      >
+                        {t.exam.viewResult}
+                      </ButtonLink>
+                    )}
+                  </div>
+                )}
+
+                {sessionGone && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                    <span>{t.exam.sessionGone}</span>
+                    <ButtonLink size="sm" variant="secondary" to={`/bank/${id}`}>
+                      {t.exam.backToBank}
+                    </ButtonLink>
+                  </div>
+                )}
+
+                {saveError && !locked && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                    <span>{saveError}</span>
+                    <Button size="sm" variant="secondary" onClick={retrySave}>
+                      {t.exam.saveRetry}
+                    </Button>
+                  </div>
+                )}
+
+                {conflictRemote && !locked && (
                   <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-lemon-soft px-4 py-3 text-sm font-semibold text-lemon-ink">
                     <span>{t.exam.conflictBanner}</span>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => { setSession(conflictRemote); setConflictRemote(null) }}>
+                      <Button size="sm" variant="secondary" onClick={() => resetSession(conflictRemote)}>
                         {t.exam.loadRemote}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => void persist(session, true)}>
+                      <Button size="sm" variant="ghost" onClick={() => latestRef.current && persist(latestRef.current, true)}>
                         {t.exam.keepLocal}
                       </Button>
                     </div>
@@ -350,11 +508,14 @@ export default function MockExam() {
                   <Button
                     variant={isFlagged ? 'secondary' : 'ghost'}
                     size="sm"
+                    disabled={locked}
                     onClick={() => {
+                      const cur = latestRef.current
+                      if (!cur || locked) return
                       const nextFlags = isFlagged
-                        ? session.flaggedIds.filter((x) => x !== current.questionId)
-                        : [...session.flaggedIds, current.questionId]
-                      void persist({ ...session, flaggedIds: nextFlags })
+                        ? cur.flaggedIds.filter((x) => x !== current.questionId)
+                        : [...cur.flaggedIds, current.questionId]
+                      persist({ ...cur, flaggedIds: nextFlags })
                     }}
                   >
                     {isFlagged ? t.exam.unflag : t.exam.flag}
@@ -377,16 +538,20 @@ export default function MockExam() {
                         <button
                           key={opt.id}
                           type="button"
+                          disabled={locked}
                           onClick={() => {
+                            const cur = latestRef.current
+                            if (!cur || locked) return
+                            const prevPicked = cur.answers[current.questionId] ?? []
                             const nextPicked =
                               current.type === 'multiple_choice'
-                                ? picked
-                                  ? selected.filter((x) => x !== opt.id)
-                                  : [...selected, opt.id]
+                                ? prevPicked.includes(opt.id)
+                                  ? prevPicked.filter((x) => x !== opt.id)
+                                  : [...prevPicked, opt.id]
                                 : [opt.id]
-                            void persist({
-                              ...session,
-                              answers: { ...session.answers, [current.questionId]: nextPicked },
+                            persist({
+                              ...cur,
+                              answers: { ...cur.answers, [current.questionId]: nextPicked },
                             })
                           }}
                           className={
@@ -411,15 +576,21 @@ export default function MockExam() {
                 <div className="flex items-center justify-between gap-3">
                   <Button
                     variant="secondary"
-                    disabled={session.currentIndex === 0}
-                    onClick={() => void persist({ ...session, currentIndex: session.currentIndex - 1 })}
+                    disabled={session.currentIndex === 0 || locked}
+                    onClick={() => {
+                      const cur = latestRef.current
+                      if (cur && !locked) persist({ ...cur, currentIndex: cur.currentIndex - 1 })
+                    }}
                   >
                     {t.exam.prevQuestion}
                   </Button>
                   <Button
                     variant="secondary"
-                    disabled={session.currentIndex >= session.questions.length - 1}
-                    onClick={() => void persist({ ...session, currentIndex: session.currentIndex + 1 })}
+                    disabled={session.currentIndex >= session.questions.length - 1 || locked}
+                    onClick={() => {
+                      const cur = latestRef.current
+                      if (cur && !locked) persist({ ...cur, currentIndex: cur.currentIndex + 1 })
+                    }}
                   >
                     {t.exam.nextQuestion}
                   </Button>
@@ -434,7 +605,7 @@ export default function MockExam() {
                 <p className="mt-0.5 text-xs text-[var(--oq-text-soft)]">
                   Chưa làm: {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
                 </p>
-                <div className="mt-3 grid grid-cols-5 gap-1.5">
+                <div className="mt-3 grid max-h-[340px] grid-cols-5 gap-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
                   {session.questions.map((q, idx) => {
                     const done = (session.answers[q.questionId]?.length ?? 0) > 0
                     const flagged = session.flaggedIds.includes(q.questionId)
@@ -443,8 +614,9 @@ export default function MockExam() {
                       <button
                         key={q.questionId}
                         type="button"
+                        disabled={locked}
                         aria-label={`Câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
-                        onClick={() => void persist({ ...session, currentIndex: idx })}
+                        onClick={() => jumpToQuestion(idx)}
                         className={
                           'h-9 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
                           (active
@@ -466,7 +638,7 @@ export default function MockExam() {
                 <div className="mt-4 space-y-2">
                   <Button
                     className="w-full"
-                    disabled={submitting}
+                    disabled={submitting || Boolean(submittedElsewhere || sessionGone)}
                     onClick={() => setConfirmSubmit(true)}
                   >
                     {t.exam.submit}
@@ -475,6 +647,7 @@ export default function MockExam() {
                     variant="ghost"
                     size="sm"
                     className="w-full"
+                    disabled={Boolean(submittedElsewhere || sessionGone)}
                     onClick={() => setConfirmAbandon(true)}
                   >
                     Hủy bài thi này
@@ -522,7 +695,7 @@ export default function MockExam() {
               onClick={async () => {
                 if (session) await abandonExamSession(session.id)
                 setConfirmAbandon(false)
-                setSession(null)
+                resetSession(null)
               }}
             >
               Hủy bài thi
@@ -533,6 +706,38 @@ export default function MockExam() {
         <p className="text-sm text-[var(--oq-text-soft)]">
           Toàn bộ câu trả lời trong phiên thi này sẽ bị xóa và không lưu kết quả.
         </p>
+      </Modal>
+
+      <Modal
+        open={pendingActive !== null}
+        onClose={() => setPendingActive(null)}
+        title={t.exam.activeSessionTitle}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (pendingActive) resetSession(pendingActive)
+                setPendingActive(null)
+              }}
+            >
+              {t.exam.resumeExisting}
+            </Button>
+            <Button variant="danger" onClick={() => void start(true)}>
+              {t.exam.replaceExisting}
+            </Button>
+          </>
+        }
+      >
+        {pendingActive && (
+          <p className="text-sm text-[var(--oq-text-soft)]">
+            {t.exam.activeSessionBody(
+              t.banks.mockExam,
+              Object.keys(pendingActive.answers).length,
+              pendingActive.questions.length,
+            )}
+          </p>
+        )}
       </Modal>
     </ModeChrome>
   )

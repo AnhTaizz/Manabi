@@ -1,13 +1,16 @@
 import { db } from '../lib/db'
 import { newId } from '../lib/id'
 import { gradeExamSession } from '../lib/examEngine'
+import { scheduleBackup } from '../lib/folderBackup'
 import type {
   ExamAttempt,
   ExamMode,
   ExamQuestionSnapshot,
   ExamSession,
+  Question,
   QuestionBank,
   QuestionBankId,
+  QuestionOption,
   QuestionProgress,
 } from '../lib/questionSchema'
 
@@ -16,6 +19,7 @@ export const TAB_ID = newId()
 
 const SYNC_CHANNEL = 'manabi-exam-sync'
 
+/** Says that a session changed, ended or was replaced. The reader looks up what is stored. */
 export interface SessionSyncMessage {
   sessionId: string
   tabId: string
@@ -57,49 +61,107 @@ export function subscribeSessionSync(
   }
 }
 
-export async function createExamSession(params: {
-  bank: QuestionBank
-  mode: ExamMode
-  questions: ExamQuestionSnapshot[]
-  showExplanation: boolean
-  durationMinutes?: number | null
-}): Promise<ExamSession> {
-  const now = Date.now()
+/** The bank was deleted, or the session was cancelled or replaced, elsewhere. */
+export class SessionGoneError extends Error {
+  constructor() {
+    super('The exam session no longer exists')
+    this.name = 'SessionGoneError'
+  }
+}
+
+/** The stored session has answers from another tab that this one has not seen. */
+export class SessionConflictError extends Error {
+  remote: ExamSession
+  constructor(remote: ExamSession) {
+    super('The exam session was changed in another tab')
+    this.name = 'SessionConflictError'
+    this.remote = remote
+  }
+}
+
+/** Unfinished work that starting again would delete. */
+export class ActiveSessionError extends Error {
+  active: ExamSession
+  constructor(active: ExamSession) {
+    super('There is already an unfinished session')
+    this.name = 'ActiveSessionError'
+    this.active = active
+  }
+}
+
+/** Answers given before the deadline may still be on their way to the disk after it. */
+const DEADLINE_GRACE_MS = 2000
+
+export function isPastDeadline(session: Pick<ExamSession, 'deadlineAt'>, now = Date.now()): boolean {
+  return typeof session.deadlineAt === 'number' && now >= session.deadlineAt
+}
+
+/**
+ * Starts a session. Throws ActiveSessionError rather than dropping an unfinished
+ * one of the same bank and mode, unless the user has agreed to replace it.
+ */
+export async function createExamSession(
+  params: {
+    bank: QuestionBank
+    mode: ExamMode
+    questions: ExamQuestionSnapshot[]
+    showExplanation: boolean
+    durationMinutes?: number | null
+  },
+  options?: { replace?: boolean },
+): Promise<ExamSession> {
   const durationMinutes =
     params.durationMinutes && params.durationMinutes > 0 ? params.durationMinutes : null
-  const session: ExamSession = {
-    id: newId(),
-    bankId: params.bank.id,
-    bankTitle: params.bank.title,
-    bankRevision: params.bank.revision,
-    mode: params.mode,
-    status: 'in_progress',
-    questions: params.questions,
-    answers: {},
-    checkedIds: [],
-    flaggedIds: [],
-    currentIndex: 0,
-    showExplanation: params.showExplanation,
-    startedAt: now,
-    durationMinutes,
-    deadlineAt: durationMinutes ? now + durationMinutes * 60_000 : null,
-    updatedAt: now,
-    revision: 1,
-    tabId: TAB_ID,
-  }
 
-  // Replace any previous in-progress session for the same bank + mode
-  await db.transaction('rw', db.examSessions, async () => {
-    const existing = await db.examSessions
-      .where('bankId')
-      .equals(params.bank.id)
-      .filter((s) => s.mode === params.mode && s.status === 'in_progress')
-      .toArray()
-    if (existing.length > 0) {
-      await db.examSessions.bulkDelete(existing.map((s) => s.id))
-    }
-    await db.examSessions.put(session)
-  })
+  const { session, replaced } = await db.transaction(
+    'rw',
+    [db.questionBanks, db.examSessions, db.questionProgress],
+    async () => {
+      if (!(await db.questionBanks.get(params.bank.id))) throw new SessionGoneError()
+      const existing = await db.examSessions
+        .where('bankId')
+        .equals(params.bank.id)
+        .filter((s) => s.mode === params.mode && s.status === 'in_progress')
+        .toArray()
+      if (existing.length > 0 && !options?.replace) {
+        throw new ActiveSessionError(existing.sort((a, b) => b.updatedAt - a.updatedAt)[0])
+      }
+      const wanted = new Set(params.questions.map((q) => q.questionId))
+      const flagged = await db.questionProgress
+        .where('bankId')
+        .equals(params.bank.id)
+        .filter((p) => p.flagged && wanted.has(p.questionId))
+        .toArray()
+      const flaggedIds = flagged.map((p) => p.questionId)
+      const now = Date.now()
+      const created: ExamSession = {
+        id: newId(),
+        bankId: params.bank.id,
+        bankTitle: params.bank.title,
+        bankRevision: params.bank.revision,
+        mode: params.mode,
+        status: 'in_progress',
+        questions: params.questions,
+        answers: {},
+        checkedIds: [],
+        flaggedIds,
+        initialFlaggedIds: flaggedIds,
+        currentIndex: 0,
+        showExplanation: params.showExplanation,
+        startedAt: now,
+        durationMinutes,
+        deadlineAt: durationMinutes ? now + durationMinutes * 60_000 : null,
+        updatedAt: now,
+        revision: 1,
+        tabId: TAB_ID,
+      }
+      const ids = existing.map((s) => s.id)
+      await db.examSessions.bulkDelete(ids)
+      await db.examSessions.put(created)
+      return { session: created, replaced: ids }
+    },
+  )
+  for (const id of replaced) broadcastSessionUpdate({ sessionId: id, tabId: TAB_ID, revision: 0 })
   return session
 }
 
@@ -122,11 +184,17 @@ export function getExamSession(sessionId: string): Promise<ExamSession | undefin
 
 export type SaveSessionResult =
   | { ok: true; session: ExamSession }
+  /** Another tab saved something this one has not seen. */
   | { ok: false; conflict: true; remote: ExamSession }
+  /** Nothing may be written any more, not even with `force`. */
+  | { ok: false; conflict: false; reason: 'submitted' | 'expired'; remote: ExamSession }
+  | { ok: false; conflict: false; reason: 'gone' }
 
 /**
- * Autosaves session state with optimistic revision check to prevent silent
- * overwrites when the same exam is open in two browser tabs.
+ * Autosaves session state with a revision check, so that the same exam open in
+ * two tabs is never overwritten silently. A session that has been submitted,
+ * cancelled or run out of time stays that way: a save that arrives late must not
+ * bring it back, or it could be submitted and counted twice.
  */
 export async function saveExamSession(
   session: ExamSession,
@@ -134,18 +202,22 @@ export async function saveExamSession(
 ): Promise<SaveSessionResult> {
   const result = await db.transaction('rw', db.examSessions, async (): Promise<SaveSessionResult> => {
     const stored = await db.examSessions.get(session.id)
-    if (
-      !options?.force &&
-      stored &&
-      stored.revision > session.revision &&
-      stored.tabId !== TAB_ID
-    ) {
+    if (!stored) return { ok: false, conflict: false, reason: 'gone' }
+    if (stored.status === 'submitted') {
+      return { ok: false, conflict: false, reason: 'submitted', remote: stored }
+    }
+    if (isPastDeadline(stored, Date.now() - DEADLINE_GRACE_MS)) {
+      return { ok: false, conflict: false, reason: 'expired', remote: stored }
+    }
+    if (!options?.force && stored.revision > session.revision) {
       return { ok: false, conflict: true, remote: stored }
     }
-    const nextRevision = Math.max(stored?.revision ?? 0, session.revision) + 1
     const next: ExamSession = {
       ...session,
-      revision: nextRevision,
+      // Fixed when the session was made; a stale copy must not move them.
+      startedAt: stored.startedAt,
+      deadlineAt: stored.deadlineAt,
+      revision: Math.max(stored.revision, session.revision) + 1,
       tabId: TAB_ID,
       updatedAt: Date.now(),
     }
@@ -164,28 +236,73 @@ export async function saveExamSession(
 }
 
 export async function abandonExamSession(sessionId: string): Promise<void> {
-  await db.examSessions.delete(sessionId)
+  await db.transaction('rw', db.examSessions, async () => {
+    // Submitted in another tab meanwhile: that is history now, not a draft.
+    const stored = await db.examSessions.get(sessionId)
+    if (stored?.status === 'in_progress') await db.examSessions.delete(sessionId)
+  })
+  broadcastSessionUpdate({ sessionId, tabId: TAB_ID, revision: 0 })
+}
+
+function answered(answers: ExamSession['answers']): ExamSession['answers'] {
+  return Object.fromEntries(Object.entries(answers).filter(([, picked]) => picked.length > 0))
+}
+
+/**
+ * Whether the bank still asks what was answered. Progress for a question that
+ * was deleted, or whose id now belongs to another question, would be wrong.
+ */
+function isSameQuestion(asked: ExamQuestionSnapshot, now: Question | undefined): boolean {
+  if (!now) return false
+  if (now.prompt === asked.prompt) return true
+  const contents = (options: QuestionOption[]) =>
+    JSON.stringify(options.map((o) => [o.id, o.content]).sort())
+  return contents(now.options) === contents(asked.options)
 }
 
 /**
  * Idempotently submits an exam/practice session in a single atomic transaction.
  * Calling this twice (e.g. double click or timer + manual click race) always
  * returns the same ExamAttempt and never double-counts progress.
+ *
+ * `local` is what the learner sees. It is graded even if its last save failed.
+ * If another tab saved something newer this throws SessionConflictError, except
+ * when time is up (`merge`): then nobody is there to choose, so stored answers
+ * stand and answers only this tab has are added.
  */
-export async function submitExamSession(sessionId: string): Promise<ExamAttempt> {
-  return db.transaction(
+export async function submitExamSession(
+  sessionId: string,
+  options?: { local?: ExamSession; merge?: boolean },
+): Promise<ExamAttempt> {
+  const attempt = await db.transaction(
     'rw',
-    [db.examSessions, db.examAttempts, db.questionProgress],
+    [db.examSessions, db.examAttempts, db.questionProgress, db.questions],
     async () => {
-      const session = await db.examSessions.get(sessionId)
-      if (!session) throw new Error(`ExamSession ${sessionId} not found`)
+      const stored = await db.examSessions.get(sessionId)
+      if (!stored) throw new SessionGoneError()
 
-      if (session.status === 'submitted' && session.attemptId) {
-        const existingAttempt = await db.examAttempts.get(session.attemptId)
+      if (stored.status === 'submitted' && stored.attemptId) {
+        const existingAttempt = await db.examAttempts.get(stored.attemptId)
         if (existingAttempt) return existingAttempt
       }
 
+      const local = options?.local
+      let session = stored
+      if (local && local.revision >= stored.revision) {
+        session = {
+          ...stored,
+          answers: local.answers,
+          checkedIds: local.checkedIds,
+          flaggedIds: local.flaggedIds,
+        }
+      } else if (local) {
+        if (!options?.merge) throw new SessionConflictError(stored)
+        session = { ...stored, answers: { ...answered(local.answers), ...answered(stored.answers) } }
+      }
+
+      // An exam reopened days after its deadline still ended at the deadline.
       const now = Date.now()
+      const completedAt = Math.min(now, session.deadlineAt ?? now)
       const graded = gradeExamSession(session)
       const attemptId = newId()
       const attempt: ExamAttempt = {
@@ -194,8 +311,8 @@ export async function submitExamSession(sessionId: string): Promise<ExamAttempt>
         bankTitle: session.bankTitle,
         mode: session.mode,
         startedAt: session.startedAt,
-        completedAt: now,
-        durationMs: Math.max(0, now - session.startedAt),
+        completedAt,
+        durationMs: Math.max(0, completedAt - session.startedAt),
         total: graded.total,
         correct: graded.correct,
         wrong: graded.wrong,
@@ -210,10 +327,16 @@ export async function submitExamSession(sessionId: string): Promise<ExamAttempt>
       await db.examAttempts.put(attempt)
 
       const flaggedSet = new Set(session.flaggedIds)
-      for (const q of session.questions) {
+      const flaggedAtStart = new Set(session.initialFlaggedIds ?? [])
+      const keys = session.questions.map((q) => [session.bankId, q.questionId])
+      const current = await db.questions.bulkGet(keys as never)
+      const previous = await db.questionProgress.bulkGet(keys as never)
+      const progress: QuestionProgress[] = []
+      session.questions.forEach((q, i) => {
+        if (!isSameQuestion(q, current[i])) return
         const res = graded.perQuestion[q.questionId]
-        const prev = await db.questionProgress.get([session.bankId, q.questionId] as never)
-        const nextProgress: QuestionProgress = {
+        const prev = previous[i]
+        progress.push({
           bankId: session.bankId,
           questionId: q.questionId,
           attempts: (prev?.attempts ?? 0) + (res === 'unanswered' ? 0 : 1),
@@ -225,11 +348,14 @@ export async function submitExamSession(sessionId: string): Promise<ExamAttempt>
               : res === 'wrong'
                 ? 'wrong'
                 : (prev?.status ?? 'unseen'),
-          flagged: flaggedSet.has(q.questionId) ? true : (prev?.flagged ?? false),
-          lastAnsweredAt: res === 'unanswered' ? (prev?.lastAnsweredAt ?? 0) : now,
-        }
-        await db.questionProgress.put(nextProgress)
-      }
+          // Cleared only by someone who saw it set.
+          flagged:
+            flaggedSet.has(q.questionId) ||
+            (!flaggedAtStart.has(q.questionId) && (prev?.flagged ?? false)),
+          lastAnsweredAt: res === 'unanswered' ? (prev?.lastAnsweredAt ?? 0) : completedAt,
+        })
+      })
+      await db.questionProgress.bulkPut(progress)
 
       await db.examSessions.put({
         ...session,
@@ -243,4 +369,7 @@ export async function submitExamSession(sessionId: string): Promise<ExamAttempt>
       return attempt
     },
   )
+  broadcastSessionUpdate({ sessionId, tabId: TAB_ID, revision: 0 })
+  scheduleBackup()
+  return attempt
 }

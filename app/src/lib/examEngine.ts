@@ -1,7 +1,7 @@
 import { shuffle } from './shuffle'
 import {
-  hasPositionalOptionReference,
   isQuestionGradable,
+  needsOriginalOptionOrder,
   type ExamAttempt,
   type ExamQuestionSnapshot,
   type ExamSession,
@@ -48,8 +48,9 @@ export function selectExamQuestions(
   let filtered: Question[]
   switch (config.scope) {
     case 'range': {
-      const start = Math.max(1, config.rangeStart ?? 1)
-      const end = Math.max(start, config.rangeEnd ?? ordered.length)
+      // A reversed range matches nothing; the setup screen says so.
+      const start = config.rangeStart ?? 1
+      const end = config.rangeEnd ?? Infinity
       filtered = ordered.filter((q) => q.originalIndex >= start && q.originalIndex <= end)
       break
     }
@@ -91,7 +92,7 @@ export function selectExamQuestions(
   }
 
   const snapshots: ExamQuestionSnapshot[] = chosen.map((q) => {
-    const orderLocked = q.lockOptionOrder === true || hasPositionalOptionReference(q.options)
+    const orderLocked = needsOriginalOptionOrder(q)
     const displayOptions =
       config.shuffleOptions && !orderLocked ? shuffle(q.options) : [...q.options]
     return {
@@ -161,7 +162,7 @@ export function gradeExamSession(
 
   const total = session.questions.length
   const rawScore10 = total === 0 ? 0 : (correct / total) * 10
-  const accuracyPercent = total === 0 ? 0 : Math.round((correct / total) * 100)
+  const accuracyPercent = percentCorrect(correct, total)
 
   return {
     total,
@@ -174,9 +175,25 @@ export function gradeExamSession(
   }
 }
 
+/**
+ * Rounds to `digits` decimals, but never up to `max` or down to 0 unless the
+ * value is exactly that: 4999 right out of 5000 must not read as a perfect score.
+ */
+function roundHonestly(value: number, max: number, digits: number): number {
+  if (value <= 0 || value >= max) return value <= 0 ? 0 : max
+  const unit = 10 ** digits
+  // The nudge undoes binary fractions such as 0.22499999999999998 for 9/400.
+  const rounded = Math.round(value * unit + 1e-9)
+  return Math.min(max * unit - 1, Math.max(1, rounded)) / unit
+}
+
+export function percentCorrect(correct: number, total: number): number {
+  return total === 0 ? 0 : roundHonestly((correct / total) * 100, 100, 1)
+}
+
 /** Formats raw 0..10 score cleanly for display (rounded to at most 2 decimals). */
 export function formatScore10(rawScore10: number): string {
-  const rounded = Math.round(rawScore10 * 100) / 100
+  const rounded = roundHonestly(rawScore10, 10, 2)
   return rounded.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 }
 

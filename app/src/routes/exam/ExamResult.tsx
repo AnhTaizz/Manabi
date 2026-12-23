@@ -146,8 +146,8 @@ export default function ExamResult() {
                       <li key={o.id} className={`rounded-lg px-3 py-1.5 ${cls}`}>
                         <span className="mr-2 font-bold">{String.fromCharCode(65 + oi)}.</span>
                         <MathText text={o.content} />
-                        {isRight && ' ✓ (Đáp án đúng)'}
-                        {wasPicked && !isRight && ' ✗ (Bạn đã chọn)'}
+                        {isRight && (wasPicked ? ` ${t.exam.pickedRight}` : ` ${t.exam.missedRight}`)}
+                        {wasPicked && !isRight && ` ${t.exam.pickedWrong}`}
                       </li>
                     )
                   })}
