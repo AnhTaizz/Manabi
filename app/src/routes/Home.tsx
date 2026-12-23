@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync'
 import { t } from '../i18n/vi'
 import { formatRelative } from '../lib/format'
 import { byRecency, listActivity, type SetActivity } from '../store/activity'
+import { listQuestionBanks } from '../store/questionBanks'
 
 const OTHERS_SHOWN = 6
 
@@ -47,10 +48,11 @@ function UpNext({ activity }: { activity: SetActivity }) {
 
 export default function Home() {
   const { value: activity, loading } = useAsync(listActivity, [])
+  const { value: banks = [], loading: banksLoading } = useAsync(listQuestionBanks, [])
 
-  if (loading || !activity) return <Page />
+  if (loading || banksLoading || !activity) return <Page />
 
-  if (activity.length === 0) {
+  if (activity.length === 0 && banks.length === 0) {
     return (
       <Page width="max-w-xl">
         <div className="py-10 text-center sm:py-20">
@@ -60,6 +62,9 @@ export default function Home() {
             <ButtonLink to="/create?import=1">{t.home.importData}</ButtonLink>
             <ButtonLink to="/create" variant="secondary">
               {t.home.typeCards}
+            </ButtonLink>
+            <ButtonLink to="/banks/import" variant="secondary">
+              {t.banks.importBank}
             </ButtonLink>
           </div>
           <p className="mt-8 text-sm text-[var(--oq-text-soft)]">
@@ -79,7 +84,36 @@ export default function Home() {
 
   return (
     <Page>
-      <UpNext activity={upNext} />
+      {upNext && <UpNext activity={upNext} />}
+      {banks.length > 0 && (
+        <section className={upNext ? 'mt-8' : ''}>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{t.banks.onlyBanks}</h2>
+            <ButtonLink to="/banks/import" variant="ghost" size="sm">
+              {t.banks.importBank}
+            </ButtonLink>
+          </div>
+          <SetCardGrid>
+            {banks.slice(0, 4).map((bank) => (
+              <Link
+                key={bank.id}
+                to={`/bank/${bank.id}`}
+                className="flex flex-col justify-between rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
+              >
+                <div>
+                  <span className="rounded bg-indigo-soft px-2 py-0.5 text-[11px] font-bold text-indigo-ink">
+                    {t.banks.badge}
+                  </span>
+                  <h3 className="mt-2 line-clamp-2 text-base font-bold">{bank.title}</h3>
+                </div>
+                <p className="mt-3 text-xs font-semibold text-[var(--oq-text-faint)]">
+                  {t.banks.questionsCount(bank.questionCount)}
+                </p>
+              </Link>
+            ))}
+          </SetCardGrid>
+        </section>
+      )}
       {others.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-lg font-bold">{t.home.otherSets}</h2>

@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import examJsonRaw from '../../../samples/exam.json?raw'
 import {
   formatScore10,
   getWrongQuestionIds,
@@ -12,8 +11,7 @@ import { parseQuestionBankInput } from './questionImport'
 import type { Question } from './questionSchema'
 
 const examQuestions = (): Question[] => {
-  const raw = readFileSync(resolve(process.cwd(), '../samples/exam.json'), 'utf8')
-  const rep = parseQuestionBankInput(raw)
+  const rep = parseQuestionBankInput(examJsonRaw)
   return rep.questions.map((q) => ({ ...q, bankId: 'practice-01' }))
 }
 

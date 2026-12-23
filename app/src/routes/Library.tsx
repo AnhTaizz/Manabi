@@ -9,16 +9,19 @@ import { Segmented } from '../components/ui/Toggle'
 import { IconClose, IconFolder, IconSearch, IconTrash } from '../components/ui/Icon'
 import { useAsync } from '../hooks/useAsync'
 import { t } from '../i18n/vi'
-import { filterSets } from '../lib/search'
+import { filterSets, fold } from '../lib/search'
 import { listActivity } from '../store/activity'
+import { listQuestionBanks } from '../store/questionBanks'
 import { createFolder, deleteFolder, listFolders } from '../store/sets'
 import type { Folder } from '../lib/types'
 
 type Tab = 'sets' | 'folders'
+type KindFilter = 'all' | 'sets' | 'banks'
 
 export default function Library() {
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState<Tab>('sets')
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [newFolder, setNewFolder] = useState('')
   const [folderModal, setFolderModal] = useState(false)
 
@@ -28,12 +31,14 @@ export default function Library() {
   const openedToSearch = (state as { search?: boolean } | null)?.search === true
   const [deleting, setDeleting] = useState<Folder | null>(null)
   const { value: activity = [], loading } = useAsync(listActivity, [])
+  const { value: banks = [], loading: banksLoading } = useAsync(listQuestionBanks, [])
   const { value: loadedFolders, refresh: refreshFolders } = useAsync(listFolders, [])
   const folders = loadedFolders ?? []
   // A deleted folder filters nothing, or the library would look half empty.
   const folderId = folders.some((f) => f.id === wantedFolder) ? wantedFolder : null
 
   const filtered = useMemo(() => {
+    if (kindFilter === 'banks') return []
     const matching = new Set(
       filterSets(
         activity.map((a) => a.set),
@@ -43,7 +48,22 @@ export default function Library() {
     return activity.filter(
       (a) => matching.has(a.set) && (!folderId || a.set.folderId === folderId),
     )
-  }, [activity, query, folderId])
+  }, [activity, query, folderId, kindFilter])
+
+  const filteredBanks = useMemo(() => {
+    if (kindFilter === 'sets') return []
+    const qFold = fold(query)
+    return banks.filter((b) => {
+      if (folderId && b.folderId !== folderId) return false
+      if (!qFold) return true
+      return (
+        fold(b.title).includes(qFold) ||
+        fold(b.description).includes(qFold) ||
+        fold(b.subject ?? '').includes(qFold) ||
+        b.tags.some((tag) => fold(tag).includes(qFold))
+      )
+    })
+  }, [banks, query, folderId, kindFilter])
 
   const setQuery = (q: string) =>
     setParams({ ...(folderId && { folder: folderId }), ...(q && { q }) }, { replace: true })
@@ -60,7 +80,12 @@ export default function Library() {
 
   return (
     <Page width="max-w-[1200px]">
-      <h1 className="text-2xl font-bold sm:text-3xl">{t.library.title}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold sm:text-3xl">{t.library.title}</h1>
+        <ButtonLink to="/banks/import" variant="secondary" size="sm">
+          {t.banks.importBank}
+        </ButtonLink>
+      </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Segmented
@@ -87,6 +112,18 @@ export default function Library() {
             />
           </div>
         )}
+        {tab === 'sets' && banks.length > 0 && (
+          <Segmented
+            value={kindFilter}
+            onChange={setKindFilter}
+            label="Loại tài liệu"
+            options={[
+              { value: 'all', label: t.banks.allTypes },
+              { value: 'sets', label: t.banks.onlySets },
+              { value: 'banks', label: `${t.banks.onlyBanks} (${banks.length})` },
+            ]}
+          />
+        )}
         {tab === 'sets' && folderId && folderName(folderId) && (
           <Button
             variant="secondary"
@@ -109,7 +146,7 @@ export default function Library() {
 
       <div className="mt-8">
         {tab === 'sets' &&
-          (loading || !loadedFolders ? null : filtered.length === 0 ? (
+          (loading || banksLoading || !loadedFolders ? null : filtered.length === 0 && filteredBanks.length === 0 ? (
             <EmptyState
               title={
                 query ? t.library.noMatch : folderId ? t.library.folderEmpty : t.library.empty
@@ -129,19 +166,68 @@ export default function Library() {
                 ) : folderId ? undefined : (
                   <>
                     <ButtonLink to="/create?import=1">{t.home.importData}</ButtonLink>
-                    <ButtonLink to="/create" variant="secondary">
-                      {t.home.typeCards}
+                    <ButtonLink to="/banks/import" variant="secondary">
+                      {t.banks.importBank}
                     </ButtonLink>
                   </>
                 )
               }
             />
           ) : (
-            <SetCardGrid>
-              {filtered.map((a) => (
-                <SetCard key={a.set.id} activity={a} folderName={folderName(a.set.folderId)} />
-              ))}
-            </SetCardGrid>
+            <div className="space-y-8">
+              {filteredBanks.length > 0 && (
+                <section>
+                  {filtered.length > 0 && (
+                    <h2 className="mb-3 text-base font-bold">{t.banks.onlyBanks}</h2>
+                  )}
+                  <SetCardGrid>
+                    {filteredBanks.map((bank) => (
+                      <Link
+                        key={bank.id}
+                        to={`/bank/${bank.id}`}
+                        className="group flex flex-col justify-between rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded bg-indigo-soft px-2 py-0.5 text-[11px] font-bold text-indigo-ink">
+                              {t.banks.badge}
+                            </span>
+                            {folderName(bank.folderId) && (
+                              <span className="truncate text-xs text-[var(--oq-text-faint)]">
+                                {folderName(bank.folderId)}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-2 line-clamp-2 text-base font-bold group-hover:text-indigo-ink">
+                            {bank.title}
+                          </h3>
+                          {bank.subject && (
+                            <p className="mt-1 truncate text-xs text-[var(--oq-text-soft)]">
+                              {bank.subject}
+                            </p>
+                          )}
+                        </div>
+                        <p className="mt-4 text-xs font-semibold text-[var(--oq-text-faint)]">
+                          {t.banks.questionsCount(bank.questionCount)}
+                        </p>
+                      </Link>
+                    ))}
+                  </SetCardGrid>
+                </section>
+              )}
+              {filtered.length > 0 && (
+                <section>
+                  {filteredBanks.length > 0 && (
+                    <h2 className="mb-3 text-base font-bold">{t.banks.onlySets}</h2>
+                  )}
+                  <SetCardGrid>
+                    {filtered.map((a) => (
+                      <SetCard key={a.set.id} activity={a} folderName={folderName(a.set.folderId)} />
+                    ))}
+                  </SetCardGrid>
+                </section>
+              )}
+            </div>
           ))}
 
         {tab === 'folders' &&
@@ -223,7 +309,10 @@ export default function Library() {
             <Button
               variant="danger"
               onClick={async () => {
-                if (deleting) await deleteFolder(deleting.id)
+                if (deleting) {
+                  await deleteFolder(deleting.id)
+                  if (wantedFolder === deleting.id) setParams(query ? { q: query } : {}, { replace: true })
+                }
                 setDeleting(null)
                 refreshFolders()
               }}

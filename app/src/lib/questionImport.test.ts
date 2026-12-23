@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import examJsonRaw from '../../../samples/exam.json?raw'
+import sampleJsonRaw from '../../../samples/question-bank-v1.json?raw'
+import sampleCsvRaw from '../../../samples/question-bank-v1.csv?raw'
+import sampleTsvRaw from '../../../samples/question-bank-v1.tsv?raw'
 import { parseQuestionBankInput } from './questionImport'
-
-const readSample = (name: string) =>
-  readFileSync(resolve(process.cwd(), '../samples', name), 'utf8')
 
 describe('parseQuestionBankInput', () => {
   it('imports legacy samples/exam.json with exact 4 questions and B C A D answers', () => {
-    const report = parseQuestionBankInput(readSample('exam.json'))
+    const report = parseQuestionBankInput(examJsonRaw)
     expect(report.detectedFormat).toBe('legacy-json')
     expect(report.errors).toEqual([])
     expect(report.warnings).toEqual([])
@@ -25,13 +24,13 @@ describe('parseQuestionBankInput', () => {
   })
 
   it('imports samples/question-bank-v1.json, csv and tsv cleanly', () => {
-    const jsonRep = parseQuestionBankInput(readSample('question-bank-v1.json'))
+    const jsonRep = parseQuestionBankInput(sampleJsonRaw)
     expect(jsonRep.detectedFormat).toBe('json')
     expect(jsonRep.errors).toEqual([])
     expect(jsonRep.questions).toHaveLength(6)
     expect(jsonRep.questions[5].lockOptionOrder).toBe(true)
 
-    const csvRep = parseQuestionBankInput(readSample('question-bank-v1.csv'))
+    const csvRep = parseQuestionBankInput(sampleCsvRaw)
     expect(csvRep.detectedFormat).toBe('csv')
     expect(csvRep.errors).toEqual([])
     expect(csvRep.questions).toHaveLength(4)
@@ -39,7 +38,7 @@ describe('parseQuestionBankInput', () => {
     expect(csvRep.questions[1].correctOptionIds).toEqual(['opt-0', 'opt-1', 'opt-2'])
     expect(csvRep.questions[1].prompt).toContain('\n')
 
-    const tsvRep = parseQuestionBankInput(readSample('question-bank-v1.tsv'))
+    const tsvRep = parseQuestionBankInput(sampleTsvRaw)
     expect(tsvRep.detectedFormat).toBe('tsv')
     expect(tsvRep.errors).toEqual([])
     expect(tsvRep.questions).toHaveLength(3)
