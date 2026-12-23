@@ -1,3 +1,4 @@
+import { t } from '../i18n/vi'
 import { db } from '../lib/db'
 import { newId } from '../lib/id'
 import { requestPersistentStorage } from '../lib/storage'
@@ -16,7 +17,7 @@ export function blankSet(): StudySet {
     description: '',
     terms: [blankTerm(), blankTerm(), blankTerm(), blankTerm()],
     termLang: 'en-US',
-    defLang: 'en-US',
+    defLang: 'vi-VN',
     createdAt: now,
     updatedAt: now,
   }
@@ -27,6 +28,18 @@ export async function listSets(): Promise<StudySet[]> {
   return sets.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+export async function hasAnySets(): Promise<boolean> {
+  return (await db.sets.count()) > 0
+}
+
+export async function getBackupSummary(): Promise<{ setCount: number; oldestSetAt: number }> {
+  const [setCount, oldest] = await Promise.all([
+    db.sets.count(),
+    db.sets.orderBy('createdAt').first(),
+  ])
+  return { setCount, oldestSetAt: oldest?.createdAt ?? 0 }
+}
+
 export function getSet(id: SetId): Promise<StudySet | undefined> {
   return db.sets.get(id)
 }
@@ -34,7 +47,7 @@ export function getSet(id: SetId): Promise<StudySet | undefined> {
 export async function saveSet(set: StudySet): Promise<StudySet> {
   const clean: StudySet = {
     ...set,
-    title: set.title.trim() || 'Untitled set',
+    title: set.title.trim() || t.set.untitled,
     terms: set.terms.filter((t) => t.term.trim() || t.definition.trim()),
     updatedAt: Date.now(),
   }
@@ -63,7 +76,7 @@ export async function duplicateSet(id: SetId): Promise<StudySet | undefined> {
   const copy: StudySet = {
     ...original,
     id: newId(),
-    title: `${original.title} (copy)`,
+    title: `${original.title} (${t.set.copySuffix})`,
     terms: original.terms.map((t) => ({ ...t, id: newId() })),
     createdAt: now,
     updatedAt: now,
@@ -85,13 +98,13 @@ export async function listFolders(): Promise<Folder[]> {
 }
 
 export async function createFolder(name: string): Promise<Folder> {
-  const folder: Folder = { id: newId(), name: name.trim() || 'New folder', createdAt: Date.now() }
+  const folder: Folder = { id: newId(), name: name.trim() || t.library.untitledFolder, createdAt: Date.now() }
   await db.folders.put(folder)
   return folder
 }
 
 export async function renameFolder(id: string, name: string): Promise<void> {
-  await db.folders.update(id, { name: name.trim() || 'New folder' })
+  await db.folders.update(id, { name: name.trim() || t.library.untitledFolder })
 }
 
 export async function deleteFolder(id: string): Promise<void> {

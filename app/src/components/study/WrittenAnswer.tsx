@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import clsx from 'clsx'
+import { t } from '../../i18n/vi'
 import type { Grade } from '../../lib/grade'
 import { Button } from '../ui/Button'
 
@@ -14,26 +15,28 @@ interface WrittenAnswerProps {
   placeholder?: string
   autoFocusKey?: string
   hint?: string
+  /** Language of the expected answer. */
+  lang?: string
 }
 
 const TONE: Record<Grade, { border: string; bg: string; label: string; text: string }> = {
   correct: {
     border: 'border-mint',
     bg: 'bg-mint-soft',
-    label: 'Correct',
-    text: 'text-[#12794a]',
+    label: t.common.correct,
+    text: 'text-mint-ink',
   },
   typo: {
     border: 'border-lemon',
-    bg: 'bg-[#fff6d9]',
-    label: 'Almost — watch your spelling',
-    text: 'text-[#8a6300]',
+    bg: 'bg-lemon-soft',
+    label: t.study.almost,
+    text: 'text-lemon-ink',
   },
   incorrect: {
     border: 'border-coral',
     bg: 'bg-coral-soft',
-    label: 'Correct answer',
-    text: 'text-[#a63a28]',
+    label: t.study.correctAnswer,
+    text: 'text-coral-ink',
   },
 }
 
@@ -44,9 +47,10 @@ export function WrittenAnswer({
   result,
   onOverride,
   onContinue,
-  placeholder = 'Type the answer',
+  placeholder = t.common.typeAnswer,
   autoFocusKey,
   hint,
+  lang,
 }: WrittenAnswerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -65,22 +69,27 @@ export function WrittenAnswer({
           result?.grade === 'incorrect' && 'animate-shake',
         )}
       >
-        <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--oq-text-faint)]">
-          Your answer
+        <label className="block text-xs font-bold text-[var(--oq-text-faint)]">
+          {t.study.yourAnswer}
         </label>
         <input
           ref={inputRef}
           value={value}
+          lang={lang}
           readOnly={Boolean(result)}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
+            // Enter that picks a Japanese conversion is not an answer yet.
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
             e.preventDefault()
             if (result) onContinue?.()
             else onSubmit()
           }}
           placeholder={placeholder}
-          aria-label="Your answer"
+          aria-label={t.study.yourAnswer}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
           className="mt-1 w-full bg-transparent text-lg font-semibold outline-none placeholder:font-normal placeholder:text-[var(--oq-text-faint)]"
         />
       </div>
@@ -94,12 +103,12 @@ export function WrittenAnswer({
         >
           <p className={clsx('text-sm font-bold', tone?.text)}>{tone?.label}</p>
           {result.grade !== 'correct' && (
-            <p className="mt-1 text-lg font-semibold">{result.expected}</p>
+            <p lang={lang} className="mt-1 text-lg font-semibold">{result.expected}</p>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {onContinue && (
               <Button onClick={onContinue}>
-                Continue{' '}
+                {t.common.continue}{' '}
                 <span aria-hidden className="ml-1 opacity-60">
                   ↵
                 </span>
@@ -107,7 +116,7 @@ export function WrittenAnswer({
             )}
             {result.grade !== 'correct' && onOverride && (
               <Button variant="ghost" size="sm" onClick={onOverride}>
-                I was right
+                {t.study.iWasRight}
               </Button>
             )}
           </div>
@@ -118,7 +127,7 @@ export function WrittenAnswer({
         <div className="mt-4 flex items-center justify-between gap-4">
           <span className="text-xs text-[var(--oq-text-faint)]">{hint}</span>
           <Button onClick={onSubmit} disabled={!value.trim()}>
-            Answer
+            {t.study.submit}
           </Button>
         </div>
       )}

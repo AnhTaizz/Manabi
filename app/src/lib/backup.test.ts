@@ -108,7 +108,7 @@ describe('importBackup', () => {
     const result = await importBackup(JSON.stringify({ hello: 'world' }))
     expect(result).toEqual({
       ok: false,
-      error: 'That file does not look like an OpenQuiz export.',
+      error: 'Tệp này không phải bản sao lưu hoặc bộ thẻ của Manabi.',
     })
     expect(await db.sets.count()).toBe(0)
   })

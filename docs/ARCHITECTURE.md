@@ -14,13 +14,28 @@ Tài liệu này mô tả repo và đường đi dữ liệu. Chi tiết bên tr
 
 ## Đường đi dữ liệu
 
-1. Người dùng dán văn bản vào `components/ImportModal.tsx`, `lib/parseImport.ts` tách thành cặp thuật ngữ và định nghĩa.
-2. `routes/EditSet.tsx` giữ bản nháp, `store/sets.ts` lưu cả bộ thẻ vào IndexedDB qua Dexie (`lib/db.ts`).
-3. Các chế độ học đọc bộ thẻ, ghi tiến độ vào bảng `progress` theo khóa `[setId+termId]` và điểm cao vào `modeStats`.
+1. Người dùng dán văn bản vào `components/ImportModal.tsx`, `lib/parseImport.ts` tách thành cặp thuật ngữ và định nghĩa. `tidyPaste` đổi bảng Markdown và danh sách đánh số sang dạng cột khi người dùng chọn.
+2. `routes/EditSet.tsx` giữ bản nháp (`lib/draft.ts`), `store/sets.ts` lưu cả bộ thẻ vào IndexedDB qua Dexie (`lib/db.ts`).
+3. Các chế độ học đọc bộ thẻ qua `hooks/useStudySet.ts`, nơi thẻ thiếu một mặt bị loại ra, rồi ghi tiến độ vào bảng `progress` theo khóa `[setId+termId]` và điểm cao vào `modeStats`.
 4. Chế độ Test gọi `lib/buildTest.ts` để sinh câu hỏi. Phương án sai lấy ngẫu nhiên từ các thẻ khác trong bộ.
 5. Câu trả lời viết được chấm bởi `lib/grade.ts`, dùng chung cho mọi chế độ.
+6. `store/activity.ts` gộp bộ thẻ, tiến độ và lần học gần nhất cho trang chủ và thư viện.
 
 Database tên `openquiz`, phiên bản 1, gồm các bảng `sets`, `folders`, `progress`, `modeStats`, `settings`. Đổi tên database sẽ làm dữ liệu cũ biến mất khỏi ứng dụng nếu không có bước chuyển.
+
+Trạng thái tạm nằm ngoài database và không có trong tệp sao lưu:
+
+| Khóa | Nơi lưu | Nội dung |
+|---|---|---|
+| `manabi-draft:<id>` | sessionStorage | Bộ thẻ đang soạn, chưa lưu |
+| `manabi-test:<id>` | sessionStorage | Bài kiểm tra đang làm, bị bỏ khi thẻ trong bộ thay đổi |
+| `manabi-place:<id>` | localStorage | Thẻ đang học trong Thẻ ghi nhớ |
+
+## Giao diện
+
+- Chuỗi hiển thị nằm trong `app/src/i18n/vi.ts`. Component đọc từ `t`, không ghi cứng chữ.
+- Màu, phông và kích thước chung nằm trong `app/src/index.css` và `app/src/fonts.css`. Phông Be Vietnam Pro đi kèm ứng dụng.
+- Tìm kiếm bỏ dấu tiếng Việt qua `lib/search.ts` nhưng vẫn phân biệt “か” và “が”.
 
 ## Giới hạn cần biết
 

@@ -27,7 +27,7 @@ export function Toggle({ checked, onChange, label, hint }: ToggleProps) {
       >
         <span
           className={clsx(
-            'absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200',
+            'absolute left-0 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200',
             checked ? 'translate-x-6' : 'translate-x-1',
           )}
         />
@@ -40,6 +40,8 @@ interface SegmentedProps<T extends string> {
   value: T
   options: Array<{ value: T; label: string }>
   onChange: (value: T) => void
+  /** What is being chosen, for screen readers. */
+  label: string
   className?: string
 }
 
@@ -47,6 +49,7 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  label,
   className,
 }: SegmentedProps<T>) {
   return (
@@ -55,16 +58,17 @@ export function Segmented<T extends string>({
         'inline-flex rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface-2)] p-1',
         className,
       )}
-      role="tablist"
+      role="group"
+      aria-label={label}
     >
       {options.map((option) => (
         <button
           key={option.value}
-          role="tab"
-          aria-selected={value === option.value}
+          type="button"
+          aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={clsx(
-            'rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors',
+            'min-h-8 rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors pointer-coarse:min-h-11',
             value === option.value
               ? 'bg-indigo-oq text-white'
               : 'text-[var(--oq-text-soft)] hover:text-[var(--oq-text)]',

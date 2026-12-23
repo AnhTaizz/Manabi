@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { motion } from 'motion/react'
+import { t } from '../../i18n/vi'
 
 interface ProgressBarProps {
   value: number
@@ -7,6 +8,7 @@ interface ProgressBarProps {
   className?: string
   color?: string
   height?: string
+  label?: string
 }
 
 export function ProgressBar({
@@ -15,12 +17,14 @@ export function ProgressBar({
   className,
   color = 'var(--color-indigo-oq)',
   height = 'h-1.5',
+  label = t.study.progress,
 }: ProgressBarProps) {
   const pct = max === 0 ? 0 : Math.min(100, Math.max(0, (value / max) * 100))
   return (
     <div
       className={clsx('w-full overflow-hidden rounded-full bg-[var(--oq-line)]', height, className)}
       role="progressbar"
+      aria-label={label}
       aria-valuenow={Math.round(pct)}
       aria-valuemin={0}
       aria-valuemax={100}

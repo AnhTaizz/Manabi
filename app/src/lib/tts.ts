@@ -1,5 +1,7 @@
 /** Thin wrapper over the Web Speech API. Silently no-ops when unsupported. */
 
+import { t } from '../i18n/vi'
+
 let voices: SpeechSynthesisVoice[] = []
 
 function loadVoices() {
@@ -18,9 +20,11 @@ export function ttsSupported(): boolean {
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   if (!voices.length) loadVoices()
+  // Some Android voices call themselves ja_JP.
+  const code = (value: string) => value.toLowerCase().replace('_', '-')
   return (
-    voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()))
+    voices.find((v) => code(v.lang) === code(lang)) ??
+    voices.find((v) => code(v.lang).startsWith(code(lang).slice(0, 2)))
   )
 }
 
@@ -39,20 +43,6 @@ export function stopSpeaking(): void {
   if (ttsSupported()) window.speechSynthesis.cancel()
 }
 
-export const LANGUAGES: Array<{ code: string; label: string }> = [
-  { code: 'en-US', label: 'English (US)' },
-  { code: 'en-GB', label: 'English (UK)' },
-  { code: 'es-ES', label: 'Spanish' },
-  { code: 'fr-FR', label: 'French' },
-  { code: 'de-DE', label: 'German' },
-  { code: 'it-IT', label: 'Italian' },
-  { code: 'pt-BR', label: 'Portuguese' },
-  { code: 'nl-NL', label: 'Dutch' },
-  { code: 'ja-JP', label: 'Japanese' },
-  { code: 'ko-KR', label: 'Korean' },
-  { code: 'zh-CN', label: 'Chinese' },
-  { code: 'ru-RU', label: 'Russian' },
-  { code: 'ar-SA', label: 'Arabic' },
-  { code: 'hi-IN', label: 'Hindi' },
-  { code: 'la', label: 'Latin' },
-]
+export const LANGUAGES: Array<{ code: string; label: string }> = Object.entries(t.languages).map(
+  ([code, label]) => ({ code, label }),
+)

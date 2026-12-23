@@ -5,15 +5,10 @@ import { TopNav } from './TopNav'
 import { InstallBanner } from '../InstallBanner'
 import { BackupBanner } from '../BackupBanner'
 import { useAsync } from '../../hooks/useAsync'
-import { listSets } from '../../store/sets'
+import { hasAnySets } from '../../store/sets'
 
-/** Chromeless routes: study modes take over the whole viewport, and the
- *  landing page carries its own header. */
+/** Chromeless routes: study modes take over the whole viewport. */
 const FULL_BLEED = /\/set\/[^/]+\/(flashcards|learn|write|spell|test|match|gravity)/
-
-function isChromeless(pathname: string): boolean {
-  return pathname === '/' || FULL_BLEED.test(pathname)
-}
 
 /**
  * Holds the outlet element captured at mount.
@@ -31,7 +26,7 @@ function FrozenOutlet() {
 
 export function AppShell() {
   const location = useLocation()
-  const fullBleed = isChromeless(location.pathname)
+  const fullBleed = FULL_BLEED.test(location.pathname)
 
   // React Router keeps the scroll position across navigations, which lands you
   // halfway down a set page after creating it. Start each route at the top.
@@ -39,13 +34,18 @@ export function AppShell() {
     window.scrollTo(0, 0)
   }, [location.pathname])
 
-  const { value: sets } = useAsync(listSets, [location.pathname])
+  const onHome = location.pathname === '/'
+  const { value: hasSets } = useAsync(
+    () => (onHome ? hasAnySets() : Promise.resolve(false)),
+    [onHome],
+  )
 
   return (
     <div className="flex min-h-full flex-col">
       {!fullBleed && <TopNav />}
-      {!fullBleed && <InstallBanner hasSets={(sets?.length ?? 0) > 0} />}
-      {!fullBleed && <BackupBanner />}
+      {/* Reminders stay on the home page rather than following every screen. */}
+      {onHome && <InstallBanner hasSets={Boolean(hasSets)} />}
+      {onHome && <BackupBanner />}
       <AnimatePresence mode="wait" initial={false}>
         <motion.main
           key={location.pathname}
@@ -53,7 +53,7 @@ export function AppShell() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-          className="flex-1"
+          className={fullBleed ? 'flex-1' : 'flex-1 max-md:pb-20'}
         >
           <FrozenOutlet />
         </motion.main>
@@ -72,6 +72,6 @@ export function Page({
   className?: string
 }) {
   return (
-    <div className={`oq-gutter mx-auto w-full ${width} py-8 ${className}`}>{children}</div>
+    <div className={`oq-gutter mx-auto w-full ${width} py-6 sm:py-8 ${className}`}>{children}</div>
   )
 }

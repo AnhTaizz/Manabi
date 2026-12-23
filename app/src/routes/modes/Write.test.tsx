@@ -20,12 +20,12 @@ async function currentAnswer(): Promise<string> {
   return answer!
 }
 
-const input = () => screen.getByLabelText(/your answer/i)
+const input = () => screen.getByLabelText(/câu trả lời của bạn/i)
 
 describe('Write', () => {
   it('asks for a written answer straight away', async () => {
     render()
-    expect(await screen.findByText(/write the answer/i)).toBeInTheDocument()
+    expect(await screen.findByText(/viết đáp án/i)).toBeInTheDocument()
     expect(input()).toBeInTheDocument()
   })
 
@@ -35,7 +35,7 @@ describe('Write', () => {
     const answer = await currentAnswer()
 
     await user.type(input(), `${answer}{Enter}`)
-    expect(await screen.findByText(/^correct$/i)).toBeInTheDocument()
+    expect(await screen.findByText(/^chính xác$/i)).toBeInTheDocument()
 
     await waitFor(async () => {
       const rows = [...(await loadProgress('set-1')).values()]
@@ -49,7 +49,7 @@ describe('Write', () => {
     const answer = await currentAnswer()
 
     await user.type(input(), `${answer.slice(0, -1)}{Enter}`)
-    expect(await screen.findByText(/watch your spelling/i)).toBeInTheDocument()
+    expect(await screen.findByText(/xem lại chính tả/i)).toBeInTheDocument()
     await waitFor(async () => {
       const rows = [...(await loadProgress('set-1')).values()]
       expect(rows.some((row) => row.correct === 1)).toBe(true)
@@ -62,18 +62,18 @@ describe('Write', () => {
     const answer = await currentAnswer()
 
     await user.type(input(), 'nonsense{Enter}')
-    expect(await screen.findByText(/correct answer/i)).toBeInTheDocument()
+    expect(await screen.findByText(/đáp án đúng/i)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^continue/i }))
-    expect(await screen.findByText(/type the correct answer to continue/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^tiếp tục/i }))
+    expect(await screen.findByText(/gõ lại đáp án đúng để tiếp tục/i)).toBeInTheDocument()
 
     // Still wrong: the question does not advance.
     await user.type(input(), 'still wrong{Enter}')
-    expect(screen.getByText(/type the correct answer to continue/i)).toBeInTheDocument()
+    expect(screen.getByText(/gõ lại đáp án đúng để tiếp tục/i)).toBeInTheDocument()
 
     await user.clear(input())
     await user.type(input(), `${answer}{Enter}`)
-    expect(await screen.findByText(/^write the answer$/i)).toBeInTheDocument()
+    expect(await screen.findByText(/^viết đáp án$/i)).toBeInTheDocument()
   })
 
   it('skips the retype step when the setting is off', async () => {
@@ -83,8 +83,8 @@ describe('Write', () => {
     await currentAnswer()
 
     await user.type(input(), 'nonsense{Enter}')
-    await user.click(await screen.findByRole('button', { name: /^continue/i }))
-    expect(await screen.findByText(/2 of/i)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^tiếp tục/i }))
+    expect(await screen.findByText(/câu 2 \//i)).toBeInTheDocument()
   })
 
   it('lets a graded-wrong answer be overridden without losing a box', async () => {
@@ -94,7 +94,7 @@ describe('Write', () => {
     await currentAnswer()
 
     await user.type(input(), 'nonsense{Enter}')
-    await user.click(await screen.findByRole('button', { name: /i was right/i }))
+    await user.click(await screen.findByRole('button', { name: /tôi trả lời đúng/i }))
 
     await waitFor(async () => {
       const rows = [...(await loadProgress('set-1')).values()]

@@ -1,3 +1,5 @@
+> README gốc của OpenQuiz, giữ lại để ghi nguồn. Manabi được giới thiệu trong [README.md](../README.md) ở gốc repo.
+
 <h1 align="center">OpenQuiz</h1>
 
 <p align="center">

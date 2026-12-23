@@ -22,10 +22,10 @@ describe('Flashcards', () => {
   it('reveals the definition when the card is clicked', async () => {
     const user = userEvent.setup()
     render()
-    const card = await screen.findByRole('button', { name: /show definition/i })
+    const card = await screen.findByRole('button', { name: /xem định nghĩa/i })
     expect(screen.getByText('powerhouse of the cell')).toBeInTheDocument()
     await user.click(card)
-    expect(await screen.findByRole('button', { name: /show term/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /xem thuật ngữ/i })).toBeInTheDocument()
   })
 
   it('advances and goes back through the deck', async () => {
@@ -33,32 +33,31 @@ describe('Flashcards', () => {
     render()
     await screen.findByText('mitochondria')
 
-    await user.click(screen.getByRole('button', { name: /next card/i }))
+    await user.click(screen.getByRole('button', { name: /thẻ tiếp theo/i }))
     expect(await screen.findByText('ribosome')).toBeInTheDocument()
     expect(screen.getByText('2 / 6')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /previous card/i }))
+    await user.click(screen.getByRole('button', { name: /thẻ trước/i }))
     expect(await screen.findByText('mitochondria')).toBeInTheDocument()
   })
 
   it('cannot go back past the first card', async () => {
     render()
     await screen.findByText('mitochondria')
-    expect(screen.getByRole('button', { name: /previous card/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /thẻ trước/i })).toBeDisabled()
   })
 
-  it('persists Know / Still learning verdicts to progress', async () => {
+  it('persists remembered / not yet verdicts to progress', async () => {
     const user = userEvent.setup()
     render()
     await screen.findByText('mitochondria')
 
-    await user.click(screen.getByRole('button', { name: /sort by know/i }))
-    await user.click(await screen.findByRole('button', { name: /know it/i }))
+    await user.click(await screen.findByRole('button', { name: /đã nhớ/i }))
 
     await waitFor(async () => {
       expect((await loadProgress('set-1')).get('t1')?.known).toBe(true)
     })
-    expect(await screen.findByText('1 know')).toBeInTheDocument()
+    expect(await screen.findByText('Đã nhớ 1 · Chưa nhớ 0')).toBeInTheDocument()
   })
 
   it('offers a review of only the missed cards at the end', async () => {
@@ -71,12 +70,11 @@ describe('Flashcards', () => {
     render()
     await screen.findByText('alpha')
 
-    await user.click(screen.getByRole('button', { name: /sort by know/i }))
-    await user.click(await screen.findByRole('button', { name: /still learning/i }))
-    await user.click(await screen.findByRole('button', { name: /know it/i }))
+    await user.click(await screen.findByRole('button', { name: /chưa nhớ/i }))
+    await user.click(await screen.findByRole('button', { name: /đã nhớ/i }))
 
-    expect(await screen.findByText(/you finished the deck/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /review the 1 you missed/i }))
+    expect(await screen.findByText(/bạn đã xem hết bộ thẻ/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /ôn 1 thẻ chưa nhớ/i }))
 
     expect(await screen.findByText('alpha')).toBeInTheDocument()
     expect(screen.getByText('1 / 1')).toBeInTheDocument()

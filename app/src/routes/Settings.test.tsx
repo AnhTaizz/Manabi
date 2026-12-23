@@ -25,7 +25,7 @@ describe('Settings', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('switch', { name: /forgive typos/i }))
+    await user.click(screen.getByRole('switch', { name: /bỏ qua lỗi gõ nhỏ/i }))
     await waitFor(async () => {
       expect((await getSettings()).typoTolerance).toBe(false)
     })
@@ -35,7 +35,7 @@ describe('Settings', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('tab', { name: 'Dark' }))
+    await user.click(screen.getByRole('button', { name: 'Tối' }))
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('dark')
     })
@@ -49,8 +49,8 @@ describe('Settings', () => {
     })
     renderPage()
 
-    await user.upload(screen.getByLabelText(/backup file/i), file)
-    expect(await screen.findByText(/imported 1 set/i)).toBeInTheDocument()
+    await user.upload(screen.getByLabelText(/tệp sao lưu/i, { selector: 'input' }), file)
+    expect(await screen.findByText(/đã khôi phục 1 bộ thẻ/i)).toBeInTheDocument()
     await waitFor(async () => {
       expect(await db.sets.count()).toBe(2)
     })
@@ -63,9 +63,9 @@ describe('Settings', () => {
     })
     renderPage()
 
-    await user.upload(screen.getByLabelText(/backup file/i), file)
+    await user.upload(screen.getByLabelText(/tệp sao lưu/i, { selector: 'input' }), file)
     expect(
-      await screen.findByText(/does not look like an openquiz export/i),
+      await screen.findByText(/không phải bản sao lưu hoặc bộ thẻ của manabi/i),
     ).toBeInTheDocument()
   })
 
@@ -74,15 +74,15 @@ describe('Settings', () => {
     await seedSet()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /delete all data/i }))
-    expect(await screen.findByText(/delete all data\?/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Xóa dữ liệu' }))
+    expect(await screen.findByText('Xóa toàn bộ dữ liệu?')).toBeInTheDocument()
     expect(await db.sets.count()).toBe(1)
 
-    await user.click(screen.getByRole('button', { name: /cancel/i }))
+    await user.click(screen.getByRole('button', { name: /hủy/i }))
     expect(await db.sets.count()).toBe(1)
 
-    await user.click(screen.getByRole('button', { name: /delete all data/i }))
-    await user.click(await screen.findByRole('button', { name: /delete everything/i }))
+    await user.click(screen.getByRole('button', { name: 'Xóa dữ liệu' }))
+    await user.click(await screen.findByRole('button', { name: /xóa tất cả/i }))
     await waitFor(async () => {
       expect(await db.sets.count()).toBe(0)
     })
@@ -96,7 +96,7 @@ describe('Settings', () => {
     URL.revokeObjectURL = vi.fn()
 
     renderPage()
-    await user.click(screen.getByRole('button', { name: /^export$/i }))
+    await user.click(screen.getByRole('button', { name: /tải tệp sao lưu/i }))
     await waitFor(() => {
       expect(click).toHaveBeenCalled()
     })

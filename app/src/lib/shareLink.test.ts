@@ -89,7 +89,7 @@ describe('buildShareLink', () => {
 
 describe('decodeSet rejections', () => {
   it('rejects an empty fragment', async () => {
-    expect(await decodeSet('')).toEqual({ ok: false, error: 'That link has no set in it.' })
+    expect(await decodeSet('')).toEqual({ ok: false, error: 'Liên kết không chứa bộ thẻ nào.' })
   })
 
   it('rejects an unknown encoding marker', async () => {
@@ -103,7 +103,7 @@ describe('decodeSet rejections', () => {
       .replace(/\//g, '_')
       .replace(/=+$/, '')
     const result = await decodeSet(`p${json}`)
-    expect(result).toEqual({ ok: false, error: "That link isn't an OpenQuiz set." })
+    expect(result).toEqual({ ok: false, error: 'Liên kết này không phải bộ thẻ của Manabi.' })
   })
 
   it('reports a truncated link rather than throwing', async () => {
@@ -162,7 +162,7 @@ describe('payloadToSet', () => {
         ['   ', '  '],
       ],
     })
-    expect(created.title).toBe('Shared set')
+    expect(created.title).toBe('Bộ thẻ được chia sẻ')
     expect(created.terms).toHaveLength(1)
   })
 })

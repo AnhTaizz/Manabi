@@ -1,14 +1,21 @@
-@import '@fontsource/poppins/400.css';
-@import '@fontsource/poppins/500.css';
-@import '@fontsource/poppins/600.css';
-@import '@fontsource/poppins/700.css';
+@import './fonts.css';
 @import 'tailwindcss';
+
+/* A phone held sideways, or a page squeezed by the on-screen keyboard. */
+@custom-variant short (@media (max-height: 500px));
+/* Too low for a fixed header, footer and anything in between. */
+@custom-variant tiny (@media (max-height: 300px));
 
 /* ------------------------------------------------------------------ *
  * Design tokens
  * ------------------------------------------------------------------ */
 @theme {
-  --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Vietnamese and Latin come from the bundled face. Japanese is left to the
+     fonts the system already has, named before system-ui so kanji take their
+     Japanese shapes rather than whichever CJK font the platform tries first. */
+  --font-sans:
+    'Be Vietnam Pro', 'Noto Sans', 'Segoe UI', 'Yu Gothic UI', Meiryo, 'Hiragino Sans',
+    'Noto Sans JP', 'Noto Sans CJK JP', system-ui, sans-serif;
 
   --color-indigo-oq: #4255ff;
   --color-indigo-hover: #3b4ce0;
@@ -21,7 +28,7 @@
 
   --color-ink: #303545;
   --color-ink-soft: #586380;
-  --color-ink-faint: #939bb4;
+  --color-ink-faint: #646d88;
 
   --color-line: #d9dde8;
   --color-line-dark: #3c4d70;
@@ -34,6 +41,14 @@
   --color-mint-soft: #d9f2e6;
   --color-coral: #ff725b;
   --color-coral-soft: #ffe4df;
+  --color-lemon-soft: #fff6d9;
+
+  /* The bright hues above are for fills and borders. Text in the same family
+     uses these, which hold 4.5:1 on both the surface and the soft tint. */
+  --color-indigo-ink: #3b4ce0;
+  --color-mint-ink: #12794a;
+  --color-coral-ink: #a63a28;
+  --color-lemon-ink: #805b00;
   --color-plum: #a5b1ff;
 
   --radius-card: 0.5rem;
@@ -65,11 +80,22 @@
   --oq-raised: #39415f;
   --oq-text: #f6f7fb;
   --oq-text-soft: #b9c0d4;
-  --oq-text-faint: #8791ad;
+  --oq-text-faint: #aab3cb;
   --oq-line: var(--color-line-dark);
   --oq-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   --oq-shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
+
+  /* Tints have to darken with the surface: light tints under light text left
+     picked, correct and wrong answers unreadable. */
+  --color-indigo-soft: #34437a;
+  --color-mint-soft: #17483a;
+  --color-coral-soft: #5c2f33;
+  --color-lemon-soft: #4d4220;
+  --color-indigo-ink: #b9c2ff;
+  --color-mint-ink: #7fe0b1;
+  --color-coral-ink: #ffb3a6;
+  --color-lemon-ink: #ffdd6b;
 }
 
 @layer base {
@@ -146,33 +172,31 @@
     padding-right: env(safe-area-inset-right, 0px);
   }
 
-  /*
-   * Pins the light palette regardless of the viewer's theme. The landing page
-   * is a single deliberate design rather than two half-considered ones; the app
-   * behind it still follows the system or the user's choice.
-   */
-  .oq-light-only {
-    --oq-bg: var(--color-canvas);
-    --oq-surface: #ffffff;
-    --oq-surface-2: #ffffff;
-    --oq-raised: #ffffff;
-    --oq-text: var(--color-ink);
-    --oq-text-soft: var(--color-ink-soft);
-    --oq-text-faint: var(--color-ink-faint);
-    --oq-line: var(--color-line);
-    --oq-shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.1);
-    --oq-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
-    color-scheme: light;
-    background-color: var(--oq-bg);
-    color: var(--oq-text);
+  /* The page frame: a side gutter that also clears the landscape notch. */
+  .oq-gutter {
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+  @media (width >= 40rem) {
+    .oq-gutter {
+      padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+    }
   }
 
   /* A 1rem frame that grows to clear the insets. Used by the modal overlay. */
   .oq-inset-pad {
-    padding-top: max(1rem, env(safe-area-inset-top, 0px));
-    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    --frame: 1rem;
+    padding-top: max(var(--frame), env(safe-area-inset-top, 0px));
+    padding-bottom: max(var(--frame), env(safe-area-inset-bottom, 0px));
     padding-left: max(1rem, env(safe-area-inset-left, 0px));
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+
+  @media (max-height: 500px) {
+    .oq-inset-pad {
+      --frame: 0.5rem;
+    }
   }
 
   /*

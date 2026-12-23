@@ -130,6 +130,31 @@ async function checkFillsViewport(page, profile, where) {
  * Regression: the overlay's safe-area padding once replaced its 1rem frame
  * rather than adding to it, leaving the dialog flush against both edges.
  */
+/** The warning about unusable cards has to be seen before "import" is pressed. */
+async function checkImportWarning(page, profile) {
+  const field = page.getByLabel('Dữ liệu cần nhập')
+  const cards = await field.inputValue()
+  await field.fill('mitochondria\tpowerhouse\nribosome\nnucleus\tholds the DNA')
+  const hidden = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const box = dialog.querySelector('[role="status"]')?.getBoundingClientRect()
+    if (!box) return 'missing'
+    const at = document.elementFromPoint(box.left + box.width / 2, box.bottom - 4)
+    return at?.closest('[role="status"]') ? null : `covered or off screen at y=${Math.round(box.bottom)}`
+  })
+  if (hidden) note(profile, `import dialog: warning about a missing side is ${hidden}`)
+  await field.fill(cards)
+}
+
+/** Judging a card is the point of the page, so it may not need scrolling. */
+async function checkVerdictsVisible(page, profile) {
+  const bottom = await page
+    .getByRole('button', { name: 'Đã nhớ' })
+    .evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+  const height = page.viewportSize().height
+  if (bottom > height) note(profile, `flashcards: verdict buttons end at ${bottom} of ${height}px`)
+}
+
 async function checkDialogFits(page, profile, where) {
   const box = await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"]')
@@ -163,23 +188,24 @@ for (const [profile, device] of PROFILES) {
   const page = await context.newPage()
   page.on('pageerror', (e) => note(profile, `page error: ${e.message}`))
 
-  // Landing
+  // Straight into the app, nothing saved yet
   await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.getByRole('link', { name: 'Try OpenQuiz' }).first().waitFor({ timeout: 10000 })
-  await checkNoOverflow(page, profile, 'landing')
-  await checkTapTargets(page, profile, 'landing')
-
-  // Into the app and build a set
-  await page.getByRole('link', { name: 'Try OpenQuiz' }).first().click()
-  await page.waitForURL('**/home', { timeout: 10000 })
-  await checkNoOverflow(page, profile, 'home')
-
-  await page.getByRole('link', { name: /create a set/i }).click()
-  await page.getByLabel('Set title').fill('Cell Biology')
-  await checkNoZoomOnFocus(page, profile, 'editor')
-  await page.getByRole('button', { name: 'Import' }).click()
   await page
-    .getByLabel('Terms to import')
+    .getByRole('heading', { name: 'Bắt đầu với bộ thẻ đầu tiên' })
+    .waitFor({ timeout: 10000 })
+  await checkNoOverflow(page, profile, 'empty home')
+  await checkTapTargets(page, profile, 'empty home')
+
+  // Build a set
+
+  await page.getByRole('link', { name: 'Tự nhập từng thẻ' }).click()
+  await page.getByLabel('Tên bộ thẻ').fill('Cell Biology')
+  await checkNoZoomOnFocus(page, profile, 'editor')
+  await checkNoOverflow(page, profile, 'editor')
+  await checkTapTargets(page, profile, 'editor')
+  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click()
+  await page
+    .getByLabel('Dữ liệu cần nhập')
     .fill(
       [
         'mitochondria\tpowerhouse of the cell',
@@ -193,8 +219,9 @@ for (const [profile, device] of PROFILES) {
   await checkNoOverflow(page, profile, 'import dialog')
   await checkNoZoomOnFocus(page, profile, 'import dialog')
   await checkDialogFits(page, profile, 'import dialog')
-  await page.getByRole('button', { name: /import 6 terms/i }).click()
-  await page.getByRole('button', { name: 'Create set' }).click()
+  await checkImportWarning(page, profile)
+  await page.getByRole('button', { name: /nhập 6 thẻ/i }).click()
+  await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
   await page.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 10000 })
   const setUrl = page.url()
   await checkNoOverflow(page, profile, 'set page')
@@ -202,16 +229,22 @@ for (const [profile, device] of PROFILES) {
 
   for (const mode of ['flashcards', 'learn', 'write', 'spell', 'test', 'match', 'gravity']) {
     await page.goto(`${setUrl}/${mode}`, { waitUntil: 'networkidle' })
-    if (mode === 'test') await page.getByRole('button', { name: 'Start test' }).click()
+    if (mode === 'test') await page.getByRole('button', { name: 'Bắt đầu làm bài' }).click()
     if (mode === 'match' || mode === 'gravity') {
-      await page.getByRole('button', { name: 'Start game' }).click()
+      await page.getByRole('button', { name: 'Bắt đầu chơi' }).click()
     }
     await page.waitForTimeout(350)
     await checkNoOverflow(page, profile, mode)
     await checkNoZoomOnFocus(page, profile, mode)
     await checkFillsViewport(page, profile, mode)
+    if (mode === 'flashcards') await checkVerdictsVisible(page, profile)
+    await checkTapTargets(page, profile, mode)
   }
 
+  await page.goto(BASE, { waitUntil: 'networkidle' })
+  await page.getByText('Cell Biology').first().waitFor({ timeout: 10000 })
+  await checkNoOverflow(page, profile, 'home')
+  await checkTapTargets(page, profile, 'home')
   await page.goto(`${BASE}/library`, { waitUntil: 'networkidle' })
   await checkNoOverflow(page, profile, 'library')
   await checkNoZoomOnFocus(page, profile, 'library')
@@ -221,6 +254,60 @@ for (const [profile, device] of PROFILES) {
   await page.goto(`${BASE}/stats`, { waitUntil: 'networkidle' })
   await checkNoOverflow(page, profile, 'stats')
 
+  console.log(`  ok   ${profile}`)
+  await context.close()
+}
+
+/**
+ * Heights no phone profile covers: small phones, landscape without the toolbar,
+ * and roughly what an on-screen keyboard leaves. The last kind only resizes the
+ * window; it says nothing about how a real keyboard scrolls the page.
+ */
+const LOW = [[320, 568], [683, 384], [390, 480], [844, 200]]
+for (const [width, height] of LOW) {
+  const profile = `${width}x${height}`
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => note(profile, `page error: ${e.message}`))
+  await page.goto(`${BASE}/create?import=1`, { waitUntil: 'networkidle' })
+  const field = page.getByLabel('Dữ liệu cần nhập')
+  await field.fill('học\tstudy\nđọc\nviết\twrite\nnói\tspeak')
+  await checkDialogFits(page, profile, 'import dialog')
+  const covered = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const reachable = (el) => {
+      el.scrollIntoView({ block: 'center' })
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return el.contains(hit)
+    }
+    const parts = {
+      warning: dialog.querySelector('[role="status"]'),
+      field: dialog.querySelector('textarea'),
+      'import button': [...dialog.querySelectorAll('footer button')].at(-1),
+    }
+    return Object.keys(parts).filter((name) => !parts[name] || !reachable(parts[name]))
+  })
+  if (covered.length) note(profile, `import dialog: cannot reach ${covered.join(', ')}`)
+  await page.getByRole('button', { name: /^Nhập 4 thẻ/ }).click()
+  await page.getByLabel('Tên bộ thẻ').fill('Màn thấp')
+  await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
+  await page.getByRole('heading', { name: 'Màn thấp' }).waitFor()
+  await checkNoOverflow(page, profile, 'set page')
+  await page.getByRole('link', { name: /^Thẻ ghi nhớ/ }).click()
+  const known = page.getByRole('button', { name: 'Đã nhớ' })
+  await known.waitFor()
+  await page.waitForTimeout(350)
+  // 200px cannot hold a card and its buttons; there it only has to scroll.
+  if (height > 300) await checkVerdictsVisible(page, profile)
+  await checkNoOverflow(page, profile, 'flashcards')
+  await known.click()
+  await page.getByText('2 / 3').waitFor({ timeout: 5000 }).catch(() => note(profile, 'flashcards: verdict did not register'))
   console.log(`  ok   ${profile}`)
   await context.close()
 }

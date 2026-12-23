@@ -2,7 +2,7 @@
 
 **学び, sự học.** Ứng dụng học tập cá nhân chạy ngay trên máy: flashcard, từ vựng tiếng Anh và tiếng Nhật, ôn thi trắc nghiệm. Không cần tài khoản, dữ liệu học nằm trong trình duyệt của bạn.
 
-Manabi phát triển từ mã nguồn [OpenQuiz](https://github.com/ndunl075/OpenQuiz) (giấy phép MIT). Hiện giao diện vẫn mang tên OpenQuiz và dùng tiếng Anh. Việc đổi nhận diện và Việt hóa thuộc mốc MNB-002.
+Manabi phát triển từ mã nguồn [OpenQuiz](https://github.com/ndunl075/OpenQuiz) (giấy phép MIT). Giao diện dùng tiếng Việt, chạy trên laptop và điện thoại.
 
 ## Mở ứng dụng trên Windows
 
@@ -14,11 +14,16 @@ Cần Node.js 24 kèm npm (nên dùng 24.15 trở lên). Lần đầu cần Inte
 
 ## Học thử với bộ thẻ mẫu
 
-Chọn **Try OpenQuiz → Create a set**, đặt tên bộ rồi chọn **Import**. Dán toàn bộ nội dung samples/japanese.tsv hoặc samples/english.tsv, giữ nguyên tab và xuống dòng. Chọn **Import 8 terms → Create set → Flashcards**.
+1. Ở trang chủ, chọn **Nhập dữ liệu**. Nếu đã có bộ thẻ, chọn **Tạo bộ thẻ** trước.
+2. Dán toàn bộ nội dung samples/japanese.tsv hoặc samples/english.tsv, rồi chọn **Nhập 8 thẻ**.
+3. Đặt tên bộ thẻ, chọn **Lưu bộ thẻ**.
+4. Chọn **Thẻ ghi nhớ**. Phím cách lật thẻ, A là chưa nhớ, D là đã nhớ.
+
+Danh sách từ ChatGPT hoặc Claude cũng dán được vào ô này. Nếu đó là bảng hoặc danh sách đánh số, chọn **Chuyển thành thẻ** để bỏ ký hiệu thừa.
 
 Đề trắc nghiệm A–D chưa nhập được. samples/exam.json là dữ liệu nghiệm thu cho MNB-003 và MNB-004, không phải bản sao lưu.
 
-Dữ liệu học gắn với profile trình duyệt và địa chỉ đang dùng, nên hãy mở cùng một trình duyệt và địa chỉ mỗi lần. Sao lưu trong Settings trước khi xóa dữ liệu trình duyệt. Git không chứa tiến độ học.
+Dữ liệu học gắn với profile trình duyệt và địa chỉ đang dùng, nên hãy mở cùng một trình duyệt và địa chỉ mỗi lần. Tải tệp sao lưu trong **Cài đặt** trước khi xóa dữ liệu trình duyệt. Tệp sao lưu từ bản OpenQuiz cũ vẫn khôi phục được. Git không chứa tiến độ học.
 
 ## Phát triển và kiểm thử
 

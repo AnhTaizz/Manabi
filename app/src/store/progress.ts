@@ -1,4 +1,5 @@
 import { db } from '../lib/db'
+import { clearPlace } from '../lib/place'
 import { applyAnswer, emptyProgress } from '../lib/scheduler'
 import type { ModeStats, Progress, SetId, StudyMode, TermId } from '../lib/types'
 
@@ -42,6 +43,7 @@ export async function setKnown(setId: SetId, termId: TermId, known: boolean): Pr
 
 export async function resetProgress(setId: SetId): Promise<void> {
   await db.progress.where('setId').equals(setId).delete()
+  clearPlace(setId)
 }
 
 export async function loadModeStats(setId: SetId): Promise<Map<StudyMode, ModeStats>> {

@@ -3,8 +3,10 @@ import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
-import { Button, ButtonLink } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { loadModeStats, recordModeStats } from '../../store/progress'
@@ -36,6 +38,7 @@ function buildTiles(terms: readonly Term[]): Tile[] {
 
 export default function Match() {
   const { id = '' } = useParams()
+  const exit = useExitStudy(id)
   const { set, loading } = useStudySet(id)
   const { value: stats } = useAsync(() => loadModeStats(id), [id])
 
@@ -116,13 +119,13 @@ export default function Match() {
   return (
     <ModeChrome
       setId={id}
-      title="Match"
+      title={t.modes.match.label}
       subtitle={set.title}
       actions={
         phase === 'playing' && (
           <span
             aria-live="off"
-            className="rounded-full bg-[var(--oq-surface)] px-4 py-1.5 font-mono text-sm font-bold tabular-nums"
+            className="rounded-full bg-[var(--oq-surface)] px-4 py-1.5 text-sm font-bold tabular-nums"
           >
             {formatMs(elapsed)}
           </span>
@@ -139,21 +142,21 @@ export default function Match() {
               exit={{ opacity: 0 }}
               className="m-auto max-w-md rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
             >
-              <h1 className="text-2xl font-extrabold">Match</h1>
+              <h1 className="text-2xl font-bold">{t.modes.match.label}</h1>
               <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
-                Pair every term with its definition as fast as you can. A wrong pair costs one
-                second.
+                {t.match.intro}
               </p>
               {best !== undefined && (
                 <p className="mt-4 text-sm font-bold">
-                  Your best: <span className="text-indigo-oq">{formatMs(best)}s</span>
+                  {t.match.best}{' '}
+                  <span className="text-indigo-ink">{t.match.seconds(formatMs(best))}</span>
                 </p>
               )}
               <Button size="lg" className="mt-7" onClick={start}>
-                Start game
+                {t.match.start}
               </Button>
               <p className="mt-3 text-xs text-[var(--oq-text-faint)]">
-                {pairCount} pairs from this set
+                {t.match.pairs(pairCount)}
               </p>
             </motion.div>
           )}
@@ -165,28 +168,27 @@ export default function Match() {
               animate={{ opacity: 1, scale: 1 }}
               className="m-auto max-w-md rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
             >
-              <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                {isBest ? 'New personal best' : 'Board cleared'}
+              <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                {isBest ? t.match.newBest : t.match.cleared}
               </p>
-              <p className="mt-3 font-mono text-5xl font-extrabold tabular-nums">
-                {formatMs(finalMs)}
-                <span className="text-xl">s</span>
+              <p className="mt-3 text-4xl font-extrabold tabular-nums">
+                {t.match.seconds(formatMs(finalMs))}
               </p>
               {penalties > 0 && (
                 <p className="mt-2 text-xs text-[var(--oq-text-faint)]">
-                  includes {penalties} second{penalties === 1 ? '' : 's'} of penalties
+                  {t.match.penalty(penalties)}
                 </p>
               )}
               {!isBest && best !== undefined && (
                 <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
-                  Best: {formatMs(best)}s
+                  {t.match.bestSoFar(formatMs(best))}
                 </p>
               )}
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <Button onClick={start}>Play again</Button>
-                <ButtonLink to={`/set/${id}`} variant="secondary">
-                  Back to set
-                </ButtonLink>
+                <Button onClick={start}>{t.match.again}</Button>
+                <Button variant="secondary" onClick={exit}>
+                  {t.common.backToSet}
+                </Button>
               </div>
             </motion.div>
           )}
@@ -198,8 +200,8 @@ export default function Match() {
               animate={{ opacity: 1 }}
               className="flex flex-1 flex-col"
             >
-              <p className="mb-3 text-center text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                {remaining} tiles left
+              <p className="mb-3 text-center text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                {t.match.left(remaining)}
               </p>
               <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {tiles.map((tile) => {
@@ -213,7 +215,7 @@ export default function Match() {
                       layout
                       onClick={() => pick(tile)}
                       disabled={isCleared}
-                      aria-label={tile.text}
+                      lang={tile.side === 'term' ? set.termLang : set.defLang}
                       animate={
                         isCleared
                           ? { opacity: 0, scale: 0.85 }
@@ -221,8 +223,8 @@ export default function Match() {
                       }
                       transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                       className={clsx(
-                        'flex min-h-[110px] items-center justify-center rounded-xl border-2 p-3 text-center',
-                        'text-sm font-medium leading-snug transition-colors',
+                        'flex min-h-[84px] items-center justify-center rounded-xl border-2 p-3 text-center sm:min-h-[110px]',
+                        'wrap-anywhere text-base leading-snug transition-colors',
                         isCleared && 'pointer-events-none',
                         isWrong && 'animate-shake border-coral bg-coral-soft',
                         isSelected && !isWrong && 'border-indigo-oq bg-indigo-soft',

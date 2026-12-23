@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import clsx from 'clsx'
+import { IconCheck, IconClose } from '../ui/Icon'
 import type { Term } from '../../lib/types'
 
 export interface ChoiceState {
@@ -12,11 +13,13 @@ interface ChoiceGridProps {
   /** Which side of each choice to display. */
   side: 'term' | 'definition'
   state: ChoiceState
+  /** Language of the side shown, so the right glyphs and voice are used. */
+  lang?: string
   disabled?: boolean
   onPick: (choice: Term) => void
 }
 
-export function ChoiceGrid({ choices, side, state, disabled, onPick }: ChoiceGridProps) {
+export function ChoiceGrid({ choices, side, state, lang, disabled, onPick }: ChoiceGridProps) {
   const answered = state.pickedId !== undefined
 
   return (
@@ -42,22 +45,28 @@ export function ChoiceGrid({ choices, side, state, disabled, onPick }: ChoiceGri
               isCorrect && 'border-mint bg-mint-soft',
               isWrongPick && 'animate-shake border-coral bg-coral-soft',
               !isCorrect && !isWrongPick && 'border-[var(--oq-line)] hover:border-indigo-oq',
-              answered && !isCorrect && !isWrongPick && 'opacity-55',
+              answered && !isCorrect && !isWrongPick && 'opacity-60',
             )}
           >
             <span
               className={clsx(
                 'grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-bold',
                 isCorrect
-                  ? 'bg-mint text-white'
+                  ? 'bg-mint-ink text-[var(--oq-surface)]'
                   : isWrongPick
-                    ? 'bg-coral text-white'
+                    ? 'bg-coral-ink text-[var(--oq-surface)]'
                     : 'bg-[var(--oq-bg)] text-[var(--oq-text-faint)]',
               )}
             >
-              {i + 1}
+              {isCorrect ? (
+                <IconCheck width={14} height={14} />
+              ) : isWrongPick ? (
+                <IconClose width={14} height={14} />
+              ) : (
+                i + 1
+              )}
             </span>
-            <span className="text-sm font-medium leading-snug">
+            <span lang={lang} className="min-w-0 text-base leading-snug wrap-anywhere sm:text-[15px]">
               {side === 'term' ? choice.term : choice.definition}
             </span>
           </motion.button>

@@ -29,8 +29,8 @@ describe('BackupBanner', () => {
   it('asks once a library has gone a week without a backup', async () => {
     await seedSet({ createdAt: Date.now() - 9 * DAY })
     render(<BackupBanner />)
-    expect(await screen.findByText(/your sets have no backup/i)).toBeInTheDocument()
-    expect(screen.getByText(/never backed up/i)).toBeInTheDocument()
+    expect(await screen.findByText(/đã đến lúc sao lưu/i)).toBeInTheDocument()
+    expect(screen.getByText(/chưa sao lưu lần nào/i)).toBeInTheDocument()
   })
 
   it('backs up and records when it happened, then stops asking', async () => {
@@ -39,13 +39,13 @@ describe('BackupBanner', () => {
     await seedSet({ createdAt: Date.now() - 9 * DAY })
     render(<BackupBanner />)
 
-    await user.click(await screen.findByRole('button', { name: /back up now/i }))
+    await user.click(await screen.findByRole('button', { name: /sao lưu ngay/i }))
     await waitFor(() => expect(click).toHaveBeenCalled())
     await waitFor(async () => {
       expect((await getSettings()).lastBackupAt).toBeGreaterThan(0)
     })
     await waitFor(() =>
-      expect(screen.queryByText(/your sets have no backup/i)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/đã đến lúc sao lưu/i)).not.toBeInTheDocument(),
     )
   })
 
@@ -53,8 +53,8 @@ describe('BackupBanner', () => {
     const user = userEvent.setup()
     await seedSet({ createdAt: Date.now() - 9 * DAY })
     render(<BackupBanner />)
-    await user.click(await screen.findByRole('button', { name: /not now/i }))
-    expect(screen.queryByText(/your sets have no backup/i)).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /để sau/i }))
+    expect(screen.queryByText(/đã đến lúc sao lưu/i)).not.toBeInTheDocument()
   })
 
   it('stays quiet when reminders are turned off', async () => {

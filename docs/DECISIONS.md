@@ -10,3 +10,10 @@ Thêm mục mới ở cuối. Khi thay đổi một quyết định, ghi mục m
 | D-04 | 2026-12-23 | Chưa làm backend, đăng nhập, AI, đồng bộ. | Ưu tiên có sản phẩm học được hằng ngày trước. |
 | D-05 | 2026-12-23 | Hai kiểm thử điểm số so với `toLocaleString()` thay vì chuỗi en-US ghi cứng. | Ứng dụng định dạng số theo ngôn ngữ hệ thống, máy tiếng Việt hiển thị 5.300 thay vì 5,300. |
 | D-06 | 2026-12-23 | Commit dùng email noreply của GitHub, đặt trong cấu hình Git của riêng repo. | Repo công khai, tránh lộ email cá nhân. |
+| D-07 | 2026-12-23 | Giao diện dùng tên Manabi và chỉ có tiếng Việt. Vẫn giữ database `openquiz`, các định dạng `openquiz-library`, `openquiz-set` và khóa bản ghi. Thay phần giao diện của D-03. | Bộ thẻ, tiến độ và tệp sao lưu cũ dùng tiếp được, không cần bước chuyển dữ liệu. |
+| D-08 | 2026-12-23 | Mọi chuỗi giao diện nằm trong `app/src/i18n/vi.ts`, không dùng thư viện i18n. | Chỉ có một ngôn ngữ. TypeScript đã báo khi thiếu khóa. |
+| D-09 | 2026-12-23 | Dùng phông Be Vietnam Pro đóng gói sẵn, thay Poppins. Chữ Nhật dùng phông của hệ điều hành. | Poppins không có chữ tiếng Việt. Phông Nhật đóng gói sẽ nặng thêm nhiều MB. |
+| D-10 | 2026-12-23 | Địa chỉ `/` mở thẳng trang học, bỏ trang giới thiệu. `/home` chuyển về `/`. | Ứng dụng cá nhân, phiên học ngắn, không cần thuyết phục người dùng. |
+| D-11 | 2026-12-23 | “Đã thuộc” chỉ tính câu trả lời đúng. “Đã nhớ” khi lật thẻ được đếm riêng. | Không đổi luật chấm và xếp lịch ở mốc này. Người học vẫn thấy cả hai con số. |
+| D-12 | 2026-12-23 | Thẻ thiếu một mặt được lưu nhưng không đưa vào các chế độ học và không tính vào tiến độ. | Trước đó chúng tạo thẻ trắng và phương án trống. |
+| D-13 | 2026-12-23 | Bản nháp và bài kiểm tra đang làm nằm trong sessionStorage, vị trí thẻ đang học nằm trong localStorage. | Đây là trạng thái tạm của một trình duyệt, không thuộc thư viện và không vào tệp sao lưu. |

@@ -72,9 +72,9 @@ describe('daysSinceBackup', () => {
 
 describe('describeLastBackup', () => {
   it('reads naturally', () => {
-    expect(describeLastBackup(null)).toBe('never backed up')
-    expect(describeLastBackup(0)).toBe('backed up today')
-    expect(describeLastBackup(1)).toBe('backed up yesterday')
-    expect(describeLastBackup(9)).toBe('backed up 9 days ago')
+    expect(describeLastBackup(null)).toBe('Chưa sao lưu lần nào.')
+    expect(describeLastBackup(0)).toBe('Sao lưu gần nhất: hôm nay.')
+    expect(describeLastBackup(1)).toBe('Sao lưu gần nhất: hôm qua.')
+    expect(describeLastBackup(9)).toBe('Sao lưu gần nhất: 9 ngày trước.')
   })
 })

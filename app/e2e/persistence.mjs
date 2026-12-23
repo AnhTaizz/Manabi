@@ -47,16 +47,14 @@ function watchTraffic(page, sink) {
 
 async function createSet(page) {
   await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.getByRole('link', { name: 'Try OpenQuiz' }).first().click()
-  await page.waitForURL('**/home', { timeout: 10000 })
-  await page.getByRole('link', { name: /create a set/i }).click()
-  await page.getByLabel('Set title').fill('Device Storage Proof')
-  await page.getByRole('button', { name: 'Import' }).click()
-  await page.getByLabel('Terms to import').fill(
+  await page.getByRole('link', { name: 'Tự nhập từng thẻ' }).click()
+  await page.getByLabel('Tên bộ thẻ').fill('Device Storage Proof')
+  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click()
+  await page.getByLabel('Dữ liệu cần nhập').fill(
     [`${SECRET_TERM}\t${SECRET_DEF}`, 'beta\ttwo', 'gamma\tthree', 'delta\tfour'].join('\n'),
   )
-  await page.getByRole('button', { name: /import 4 terms/i }).click()
-  await page.getByRole('button', { name: 'Create set' }).click()
+  await page.getByRole('button', { name: /nhập 4 thẻ/i }).click()
+  await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
   await page.getByRole('heading', { name: 'Device Storage Proof' }).waitFor({ timeout: 10000 })
   return page.url()
 }
@@ -126,8 +124,7 @@ let setUrl = ''
   // Record some study progress so we can prove that persists too.
   await step('studying records progress', async () => {
     await page.goto(`${setUrl}/flashcards`, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /sort by know/i }).click()
-    await page.getByRole('button', { name: /know it/i }).click()
+    await page.getByRole('button', { name: 'Đã nhớ', exact: true }).click()
     await page.waitForTimeout(600)
     const { progress } = await readDb(page)
     if (progress.length === 0) throw new Error('no progress rows written')
@@ -141,7 +138,7 @@ let setUrl = ''
   const context = await launch(profile)
   const first = await context.newPage()
   await first.goto(BASE, { waitUntil: 'networkidle' })
-  await first.waitForURL('**/home', { timeout: 10000 })
+  await first.getByText('Device Storage Proof').first().waitFor({ timeout: 10000 })
 
   await step('a second tab sees the same sets', async () => {
     const second = await context.newPage()
@@ -176,9 +173,6 @@ let setUrl = ''
 
   await step('the set survives closing and reopening the browser', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' })
-    // A returning visitor skips the landing page, which itself proves the
-    // library was read back from disk.
-    await page.waitForURL('**/home', { timeout: 10000 })
     await page.getByText('Device Storage Proof').first().waitFor({ timeout: 10000 })
   })
 
@@ -193,7 +187,7 @@ let setUrl = ''
   await step('the set is still there with the network switched off', async () => {
     await context.setOffline(true)
     await page.goto(`${setUrl}/flashcards`, { waitUntil: 'domcontentloaded', timeout: 15000 })
-    await page.getByText('Click or press Space to flip').waitFor({ timeout: 10000 })
+    await page.getByText('Nhấn vào thẻ để lật').waitFor({ timeout: 10000 })
     await context.setOffline(false)
   })
 
@@ -207,8 +201,9 @@ let setUrl = ''
 
   await step('a different browser profile sees none of it', async () => {
     await page.goto(BASE, { waitUntil: 'networkidle' })
-    // No sets on this "device", so the landing page shows rather than /home.
-    await page.getByRole('link', { name: 'Try OpenQuiz' }).first().waitFor({ timeout: 10000 })
+    await page
+      .getByRole('heading', { name: 'Bắt đầu với bộ thẻ đầu tiên' })
+      .waitFor({ timeout: 10000 })
     const { sets } = await readDb(page)
     if (sets.length > 0) throw new Error(`expected an empty library, found ${sets.length} set(s)`)
   })

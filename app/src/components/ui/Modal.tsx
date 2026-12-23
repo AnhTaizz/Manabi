@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { t } from '../../i18n/vi'
 import { IconClose } from './Icon'
 import { IconButton } from './Button'
 
@@ -10,11 +11,54 @@ interface ModalProps {
   onClose: () => void
   title?: string
   children: ReactNode
+  /** Stays in view above the footer, for what must be read before acting. */
+  notice?: ReactNode
   footer?: ReactNode
   width?: string
 }
 
-export function Modal({ open, onClose, title, children, footer, width = 'max-w-lg' }: ModalProps) {
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), select, textarea, summary, [tabindex="0"]'
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  notice,
+  footer,
+  width = 'max-w-lg',
+}: ModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  // Focus moves in on open, stays in while open, and goes back on close.
+  // Without this Tab walked the page behind the dialog.
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement
+    const dialog = dialogRef.current
+    const target = dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog
+    target?.focus()
+
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      const stops = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      const first = stops[0]
+      const last = stops[stops.length - 1]
+      const active = document.activeElement
+      const outside = !dialogRef.current.contains(active) || active === dialogRef.current
+      if (e.shiftKey ? outside || active === first : outside || active === last) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first)?.focus()
+      }
+    }
+    window.addEventListener('keydown', onTab)
+    return () => {
+      window.removeEventListener('keydown', onTab)
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -42,6 +86,8 @@ export function Modal({ open, onClose, title, children, footer, width = 'max-w-l
             onClick={onClose}
           />
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={title}
@@ -53,23 +99,24 @@ export function Modal({ open, onClose, title, children, footer, width = 'max-w-l
              * overlay's safe-area padding, so the cap accounts for the notch
              * and the home indicator without repeating the arithmetic.
              */
-            className={`relative flex max-h-full w-full ${width} flex-col oq-card oq-shadow-lg overflow-hidden`}
+            className={`relative flex max-h-full w-full ${width} flex-col oq-card oq-shadow-lg overflow-hidden tiny:overflow-y-auto outline-none`}
             initial={{ opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
           >
             {title && (
-              <header className="flex shrink-0 items-center justify-between border-b border-[var(--oq-line)] px-6 py-4">
+              <header className="flex shrink-0 items-center justify-between border-b border-[var(--oq-line)] px-6 py-4 short:py-1">
                 <h2 className="text-lg font-bold">{title}</h2>
-                <IconButton label="Close" onClick={onClose}>
+                <IconButton label={t.common.close} onClick={onClose}>
                   <IconClose />
                 </IconButton>
               </header>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 short:py-3 tiny:flex-none tiny:overflow-visible">{children}</div>
+            {notice && <div className="shrink-0">{notice}</div>}
             {footer && (
-              <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[var(--oq-line)] px-6 py-4">
+              <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)] px-6 py-4 short:pb-2.5 short:pt-1.5 tiny:sticky tiny:bottom-0">
                 {footer}
               </footer>
             )}

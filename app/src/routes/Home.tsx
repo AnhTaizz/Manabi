@@ -1,65 +1,101 @@
-import { useMemo } from 'react'
 import { Page } from '../components/layout/AppShell'
-import { EmptyState, SetCard, SetCardGrid } from '../components/SetCard'
+import { SetCard, SetCardGrid } from '../components/SetCard'
+import { Link } from 'react-router-dom'
 import { ButtonLink } from '../components/ui/Button'
-import { IconPlus } from '../components/ui/Icon'
+import { ProgressBar } from '../components/ui/Progress'
 import { useAsync } from '../hooks/useAsync'
-import { listSets } from '../store/sets'
-import { pluralize } from '../lib/format'
+import { t } from '../i18n/vi'
+import { formatRelative } from '../lib/format'
+import { byRecency, listActivity, type SetActivity } from '../store/activity'
 
-/** The signed-in-feeling dashboard. The pitch lives on the landing page. */
-export default function Home() {
-  const { value: sets = [], loading } = useAsync(listSets, [])
-  const recent = useMemo(() => sets.slice(0, 6), [sets])
-  const termCount = useMemo(() => sets.reduce((n, s) => n + s.terms.length, 0), [sets])
+const OTHERS_SHOWN = 6
 
-  if (loading) return <Page width="max-w-[1200px]" />
-
+/** The set to pick up again, with studying one tap away. */
+function UpNext({ activity }: { activity: SetActivity }) {
+  const { set, mastered, learning, known, total, lastStudied } = activity
   return (
-    <Page width="max-w-[1200px]">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-extrabold">
-            {sets.length === 0 ? 'Your sets' : 'Welcome back'}
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--oq-text-soft)]">
-            {sets.length === 0
-              ? 'Nothing here yet — make your first set to start studying.'
-              : `${pluralize(sets.length, 'set')} · ${pluralize(termCount, 'term')} on this device`}
+    <section className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:p-7">
+      <h1 className="text-sm font-semibold text-[var(--oq-text-soft)]">
+        {lastStudied > 0 ? t.home.lastStudied : t.home.readyToStudy}
+      </h1>
+      <p className="mt-1 text-2xl font-bold leading-snug wrap-anywhere">{set.title}</p>
+      <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
+        {[
+          t.home.masteredOf(mastered, total),
+          learning > 0 && t.common.learningN(learning),
+          known > 0 && mastered < total && t.common.knownN(known),
+          lastStudied > 0 ? t.home.studiedAt(formatRelative(lastStudied)) : t.home.notStudied,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      <ProgressBar className="mt-4" value={mastered} max={total} color="var(--color-mint)" />
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <ButtonLink to={`/set/${set.id}/flashcards`} className="max-sm:flex-1">
+          {t.modes.flashcards.label}
+        </ButtonLink>
+        <ButtonLink to={`/set/${set.id}/learn`} variant="secondary" className="max-sm:flex-1">
+          {t.modes.learn.label}
+        </ButtonLink>
+        <ButtonLink to={`/set/${set.id}`} variant="ghost" className="max-sm:w-full">
+          {t.home.openSet}
+        </ButtonLink>
+      </div>
+    </section>
+  )
+}
+
+export default function Home() {
+  const { value: activity, loading } = useAsync(listActivity, [])
+
+  if (loading || !activity) return <Page />
+
+  if (activity.length === 0) {
+    return (
+      <Page width="max-w-xl">
+        <div className="py-10 text-center sm:py-20">
+          <h1 className="text-2xl font-bold">{t.home.emptyTitle}</h1>
+          <p className="mx-auto mt-3 max-w-md text-[var(--oq-text-soft)]">{t.home.emptyBody}</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <ButtonLink to="/create?import=1">{t.home.importData}</ButtonLink>
+            <ButtonLink to="/create" variant="secondary">
+              {t.home.typeCards}
+            </ButtonLink>
+          </div>
+          <p className="mt-8 text-sm text-[var(--oq-text-soft)]">
+            {t.home.haveBackup}{' '}
+            <Link to="/settings" className="font-semibold text-indigo-ink underline">
+              {t.home.restore}
+            </Link>
           </p>
         </div>
-        <ButtonLink to="/create" icon={<IconPlus width={16} height={16} />} size="sm">
-          New set
-        </ButtonLink>
-      </header>
+      </Page>
+    )
+  }
 
-      {sets.length === 0 ? (
-        <div className="mt-8">
-          <EmptyState
-            title="Nothing to study yet"
-            body="Create a set by hand, or paste a list you already have — tab-separated straight out of a spreadsheet works."
-            action={<ButtonLink to="/create">Create a set</ButtonLink>}
-          />
-        </div>
-      ) : (
-        <>
-          <section className="mt-8">
-            <h2 className="mb-4 text-lg font-bold">Recent</h2>
-            <SetCardGrid>
-              {recent.map((set) => (
-                <SetCard key={set.id} set={set} />
-              ))}
-            </SetCardGrid>
-          </section>
+  const ranked = [...activity].sort(byRecency)
+  const upNext = ranked.find((a) => a.lastStudied > 0) ?? ranked[0]
+  const others = ranked.filter((a) => a !== upNext)
 
-          {sets.length > recent.length && (
-            <div className="mt-8 flex justify-center">
+  return (
+    <Page>
+      <UpNext activity={upNext} />
+      {others.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-3 text-lg font-bold">{t.home.otherSets}</h2>
+          <SetCardGrid>
+            {others.slice(0, OTHERS_SHOWN).map((a) => (
+              <SetCard key={a.set.id} activity={a} />
+            ))}
+          </SetCardGrid>
+          {others.length > OTHERS_SHOWN && (
+            <div className="mt-6 flex justify-center">
               <ButtonLink to="/library" variant="secondary">
-                See all {sets.length} sets
+                {t.home.openLibrary(activity.length)}
               </ButtonLink>
             </div>
           )}
-        </>
+        </section>
       )}
     </Page>
   )

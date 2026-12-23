@@ -32,7 +32,7 @@ describe('InstallBanner', () => {
     const { rerender } = render(<InstallBanner hasSets />)
     fireBeforeInstallPrompt()
     rerender(<InstallBanner hasSets />)
-    expect(await screen.findByText(/install openquiz on this device/i)).toBeInTheDocument()
+    expect(await screen.findByText(/cài manabi trên thiết bị này/i)).toBeInTheDocument()
   })
 
   it('triggers the browser prompt and then stops asking', async () => {
@@ -41,7 +41,7 @@ describe('InstallBanner', () => {
     const prompt = fireBeforeInstallPrompt('accepted')
     rerender(<InstallBanner hasSets />)
 
-    await user.click(await screen.findByRole('button', { name: 'Install' }))
+    await user.click(await screen.findByRole('button', { name: 'Cài đặt' }))
     expect(prompt).toHaveBeenCalled()
     await waitFor(async () => {
       expect((await getSettings()).installBannerDismissed).toBe(true)
@@ -51,20 +51,20 @@ describe('InstallBanner', () => {
   it('explains the Home Screen route on iOS, where there is no prompt API', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)')
     render(<InstallBanner hasSets />)
-    expect(await screen.findByText(/add openquiz to your home screen/i)).toBeInTheDocument()
-    expect(screen.getByText(/seven days/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
+    expect(await screen.findByText(/thêm manabi vào màn hình chính/i)).toBeInTheDocument()
+    expect(screen.getByText(/bảy ngày/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cài đặt' })).not.toBeInTheDocument()
   })
 
   it('stays dismissed once dismissed', async () => {
     const user = userEvent.setup()
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone)')
     render(<InstallBanner hasSets />)
-    await user.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    await user.click(await screen.findByRole('button', { name: 'Bỏ qua' }))
     await waitFor(async () => {
       expect((await getSettings()).installBannerDismissed).toBe(true)
     })
-    expect(screen.queryByText(/add openquiz to your home screen/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/thêm manabi vào màn hình chính/i)).not.toBeInTheDocument()
   })
 
   it('does not reappear for a user who already dismissed it', async () => {

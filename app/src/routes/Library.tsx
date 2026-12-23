@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { EmptyState, SetCard, SetCardGrid } from '../components/SetCard'
 import { Button, ButtonLink, IconButton } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
 import { Segmented } from '../components/ui/Toggle'
-import { IconFolder, IconPlus, IconSearch, IconTrash } from '../components/ui/Icon'
+import { IconClose, IconFolder, IconSearch, IconTrash } from '../components/ui/Icon'
 import { useAsync } from '../hooks/useAsync'
-import { createFolder, deleteFolder, listFolders, listSets } from '../store/sets'
-import { pluralize } from '../lib/format'
+import { t } from '../i18n/vi'
+import { filterSets } from '../lib/search'
+import { listActivity } from '../store/activity'
+import { createFolder, deleteFolder, listFolders } from '../store/sets'
+import type { Folder } from '../lib/types'
 
 type Tab = 'sets' | 'folders'
 
@@ -20,21 +23,30 @@ export default function Library() {
   const [folderModal, setFolderModal] = useState(false)
 
   const query = params.get('q') ?? ''
-  const { value: sets = [], loading } = useAsync(listSets, [])
-  const { value: folders = [], refresh: refreshFolders } = useAsync(listFolders, [])
+  const wantedFolder = params.get('folder')
+  const { state } = useLocation()
+  const openedToSearch = (state as { search?: boolean } | null)?.search === true
+  const [deleting, setDeleting] = useState<Folder | null>(null)
+  const { value: activity = [], loading } = useAsync(listActivity, [])
+  const { value: loadedFolders, refresh: refreshFolders } = useAsync(listFolders, [])
+  const folders = loadedFolders ?? []
+  // A deleted folder filters nothing, or the library would look half empty.
+  const folderId = folders.some((f) => f.id === wantedFolder) ? wantedFolder : null
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return sets
-    return sets.filter(
-      (set) =>
-        set.title.toLowerCase().includes(q) ||
-        set.description.toLowerCase().includes(q) ||
-        set.terms.some(
-          (t) => t.term.toLowerCase().includes(q) || t.definition.toLowerCase().includes(q),
-        ),
+    const matching = new Set(
+      filterSets(
+        activity.map((a) => a.set),
+        query,
+      ),
     )
-  }, [sets, query])
+    return activity.filter(
+      (a) => matching.has(a.set) && (!folderId || a.set.folderId === folderId),
+    )
+  }, [activity, query, folderId])
+
+  const setQuery = (q: string) =>
+    setParams({ ...(folderId && { folder: folderId }), ...(q && { q }) }, { replace: true })
 
   const folderName = (id?: string) => folders.find((f) => f.id === id)?.name
 
@@ -48,65 +60,86 @@ export default function Library() {
 
   return (
     <Page width="max-w-[1200px]">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-extrabold">Your library</h1>
-        <ButtonLink to="/create" icon={<IconPlus width={16} height={16} />} size="sm">
-          New set
-        </ButtonLink>
-      </header>
+      <h1 className="text-2xl font-bold sm:text-3xl">{t.library.title}</h1>
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Segmented
           value={tab}
           onChange={setTab}
+          label={t.library.view}
           options={[
-            { value: 'sets', label: `Sets${sets.length ? ` (${sets.length})` : ''}` },
-            { value: 'folders', label: `Folders${folders.length ? ` (${folders.length})` : ''}` },
+            { value: 'sets', label: `${t.library.sets}${activity.length ? ` (${activity.length})` : ''}` },
+            { value: 'folders', label: `${t.library.folders}${folders.length ? ` (${folders.length})` : ''}` },
           ]}
         />
         {tab === 'sets' && (
-          <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <div role="search" className="relative min-w-60 flex-1 sm:max-w-md">
             <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--oq-text-faint)]" />
             <Input
+              data-search
+              type="search"
               value={query}
-              onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {})}
-              placeholder="Filter by title, term or definition"
-              aria-label="Filter sets"
+              autoFocus={openedToSearch}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.library.filterPlaceholder}
+              aria-label={t.library.filterLabel}
               className="!py-2.5 pl-11"
             />
           </div>
         )}
+        {tab === 'sets' && folderId && folderName(folderId) && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-w-full"
+            aria-label={t.library.allSets(folderName(folderId)!)}
+            icon={<IconFolder width={16} height={16} className="shrink-0" />}
+            iconRight={<IconClose width={14} height={14} className="shrink-0" />}
+            onClick={() => setParams(query ? { q: query } : {})}
+          >
+            <span className="truncate">{folderName(folderId)}</span>
+          </Button>
+        )}
         {tab === 'folders' && (
           <Button variant="secondary" size="sm" onClick={() => setFolderModal(true)}>
-            New folder
+            {t.library.newFolder}
           </Button>
         )}
       </div>
 
       <div className="mt-8">
         {tab === 'sets' &&
-          (loading ? null : filtered.length === 0 ? (
+          (loading || !loadedFolders ? null : filtered.length === 0 ? (
             <EmptyState
-              title={query ? 'No sets match that search' : 'Your library is empty'}
+              title={
+                query ? t.library.noMatch : folderId ? t.library.folderEmpty : t.library.empty
+              }
               body={
                 query
-                  ? 'Try a different word, or clear the filter.'
-                  : 'Create a set to start studying. Everything you make stays on this device.'
+                  ? t.library.noMatchBody
+                  : folderId
+                    ? t.library.folderEmptyBody
+                    : t.library.emptyBody
               }
               action={
                 query ? (
-                  <Button variant="secondary" onClick={() => setParams({})}>
-                    Clear filter
+                  <Button variant="secondary" onClick={() => setQuery('')}>
+                    {t.library.clearFilter}
                   </Button>
-                ) : (
-                  <ButtonLink to="/create">Create a set</ButtonLink>
+                ) : folderId ? undefined : (
+                  <>
+                    <ButtonLink to="/create?import=1">{t.home.importData}</ButtonLink>
+                    <ButtonLink to="/create" variant="secondary">
+                      {t.home.typeCards}
+                    </ButtonLink>
+                  </>
                 )
               }
             />
           ) : (
             <SetCardGrid>
-              {filtered.map((set) => (
-                <SetCard key={set.id} set={set} folderName={folderName(set.folderId)} />
+              {filtered.map((a) => (
+                <SetCard key={a.set.id} activity={a} folderName={folderName(a.set.folderId)} />
               ))}
             </SetCardGrid>
           ))}
@@ -114,32 +147,35 @@ export default function Library() {
         {tab === 'folders' &&
           (folders.length === 0 ? (
             <EmptyState
-              title="No folders yet"
-              body="Folders group related sets together — a class, a language, an exam."
-              action={<Button onClick={() => setFolderModal(true)}>New folder</Button>}
+              title={t.library.noFolders}
+              body={t.library.noFoldersBody}
+              action={<Button onClick={() => setFolderModal(true)}>{t.library.newFolder}</Button>}
             />
           ) : (
             <ul className="space-y-3">
               {folders.map((folder) => {
-                const owned = sets.filter((s) => s.folderId === folder.id)
+                const owned = activity.filter((a) => a.set.folderId === folder.id)
                 return (
                   <li
                     key={folder.id}
                     className="flex items-center gap-4 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4"
                   >
-                    <IconFolder className="text-indigo-oq" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold">{folder.name}</p>
-                      <p className="text-xs text-[var(--oq-text-faint)]">
-                        {pluralize(owned.length, 'set')}
-                      </p>
-                    </div>
+                    <Link
+                      to={`/library?folder=${folder.id}`}
+                      onClick={() => setTab('sets')}
+                      className="flex min-w-0 flex-1 items-center gap-4"
+                    >
+                      <IconFolder className="shrink-0 text-indigo-ink" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">{folder.name}</span>
+                        <span className="block text-xs text-[var(--oq-text-faint)]">
+                          {t.common.sets(owned.length)}
+                        </span>
+                      </span>
+                    </Link>
                     <IconButton
-                      label={`Delete folder ${folder.name}`}
-                      onClick={async () => {
-                        await deleteFolder(folder.id)
-                        refreshFolders()
-                      }}
+                      label={t.library.deleteFolder(folder.name)}
+                      onClick={() => setDeleting(folder)}
                     >
                       <IconTrash width={18} height={18} />
                     </IconButton>
@@ -153,14 +189,14 @@ export default function Library() {
       <Modal
         open={folderModal}
         onClose={() => setFolderModal(false)}
-        title="New folder"
+        title={t.library.newFolder}
         footer={
           <>
             <Button variant="ghost" onClick={() => setFolderModal(false)}>
-              Cancel
+              {t.common.cancel}
             </Button>
             <Button onClick={addFolder} disabled={!newFolder.trim()}>
-              Create
+              {t.library.create}
             </Button>
           </>
         }
@@ -170,9 +206,36 @@ export default function Library() {
           value={newFolder}
           onChange={(e) => setNewFolder(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && addFolder()}
-          placeholder="Folder name"
-          aria-label="Folder name"
+          placeholder={t.library.folderName}
+          aria-label={t.library.folderName}
         />
+      </Modal>
+
+      <Modal
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={t.library.deleteFolderTitle}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleting(null)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (deleting) await deleteFolder(deleting.id)
+                setDeleting(null)
+                refreshFolders()
+              }}
+            >
+              {t.library.deleteFolderConfirm}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          {deleting && t.library.deleteFolderBody(deleting.name)}
+        </p>
       </Modal>
     </Page>
   )

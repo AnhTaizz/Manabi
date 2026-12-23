@@ -13,7 +13,7 @@ beforeEach(async () => {
 const render = () => renderAtSetRoute(<Spell />, 'spell')
 
 /** Awaited: the field unmounts during the exit animation between questions. */
-const input = () => screen.findByLabelText(/type what you hear/i)
+const input = () => screen.findByLabelText(/gõ từ bạn nghe được/i)
 
 /** Spell shuffles, so derive the spoken term from the definition hint. */
 async function currentTerm(): Promise<string> {
@@ -26,8 +26,8 @@ async function currentTerm(): Promise<string> {
 describe('Spell', () => {
   it('prompts for the spelling with a replayable audio button', async () => {
     render()
-    expect(await screen.findByText(/spell what you hear/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /play the audio again/i })).toBeInTheDocument()
+    expect(await screen.findByText(/nghe và gõ lại/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /nghe lại/i })).toBeInTheDocument()
   })
 
   it('accepts the right spelling, records it and advances', async () => {
@@ -41,7 +41,7 @@ describe('Spell', () => {
       expect(rows.some((row) => row.correct === 1)).toBe(true)
     })
     // The correct-answer pause is deliberate, so allow for it.
-    expect(await screen.findByText(/2 of 6/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText(/câu 2 \/ 6/i, {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
   it('does not forgive a typo, and shows the correct spelling', async () => {
@@ -50,8 +50,8 @@ describe('Spell', () => {
     const term = await currentTerm()
 
     await user.type(await input(), `${term.slice(0, -1)}{Enter}`)
-    expect(await screen.findByText(/the correct spelling is/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^continue/i })).toBeInTheDocument()
+    expect(await screen.findByText(/cách viết đúng/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^tiếp tục/i })).toBeInTheDocument()
   })
 
   it('offers a practice round of only the missed words at the end', async () => {
@@ -64,16 +64,16 @@ describe('Spell', () => {
       ],
     })
     render()
-    await screen.findByText(/spell what you hear/i)
+    await screen.findByText(/nghe và gõ lại/i)
 
     for (let i = 0; i < 2; i++) {
       await user.type(await input(), 'zzz{Enter}')
-      await user.click(await screen.findByRole('button', { name: /^continue/i }))
+      await user.click(await screen.findByRole('button', { name: /^tiếp tục/i }))
     }
 
-    expect(await screen.findByText(/round finished/i)).toBeInTheDocument()
-    expect(screen.getByText(/0 of 2 spelled correctly/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /practise the 2 you missed/i }))
-    expect(await screen.findByText(/1 of 2/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText(/xong một lượt/i)).toBeInTheDocument()
+    expect(screen.getByText(/viết đúng 0\/2 thẻ/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /luyện lại 2 thẻ sai/i }))
+    expect(await screen.findByText(/câu 1 \/ 2/i, {}, { timeout: 3000 })).toBeInTheDocument()
   })
 })

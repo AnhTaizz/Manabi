@@ -1,3 +1,4 @@
+import { fold } from './search'
 import type { StudySet, Term } from './types'
 
 export interface SetExport {
@@ -52,10 +53,9 @@ export function download(filename: string, content: string, mime = 'application/
 
 export function slugify(value: string): string {
   return (
-    value
-      .toLowerCase()
+    fold(value)
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'openquiz-set'
+      .slice(0, 48) || 'bo-the'
   )
 }
