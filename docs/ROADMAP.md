@@ -25,14 +25,12 @@ Mỗi đợt làm một mốc. Các mốc sau MNB-001 là dự kiến và có th
 | “ma” được chấm đúng cho “má” | `lib/grade.ts` bỏ dấu Latin trước khi so sánh | MNB-006 |
 | Phương án trùng chữ khi hai thẻ cùng nghĩa | `lib/buildTest.ts` chưa loại phương án trùng | MNB-004 |
 | Kết quả kiểm tra chưa có lối ôn riêng câu sai | Phát hiện khi đánh giá MNB-002 | MNB-005 |
-| Xóa thẻ khi soạn chưa có hoàn tác, trang bộ thẻ chưa báo có bản nháp | Bản nháp vẫn được giữ trong tab | MNB-006 |
-| Nhấn Quay lại khi đang mở hộp nhập dữ liệu làm mất phần vừa dán | Đóng hộp thoại rồi mở lại thì vẫn còn | MNB-003 |
+| Trang bộ thẻ chưa báo đang có bản nháp soạn dở | Bản nháp và Hoàn tác xóa thẻ đã có trong trình soạn (MNB-002.1) | MNB-006 |
 | CSV có ngoặc kép và dấu khối mã khi nhập thẻ | Danh sách và bảng Markdown đã nhận được | MNB-003 |
-| Hộp nhập dữ liệu chật ở màn 320 px, “Bổ sung” chưa đưa tới đúng thẻ thiếu | Cần thử với bàn phím ảo thật | MNB-006 |
-| Trộn thẻ hoặc bấm “Từ đầu” làm mất vị trí đang học | Dấu “Đã nhớ” không mất | MNB-005 |
+| Cảnh báo nhập dữ liệu bị cuộn xuống ngoài khung nhìn ở `844×200` | Nút nhập vẫn bấm được; cần thử thêm với bàn phím ảo thật | MNB-006 |
 | Sửa bộ thẻ làm bài kiểm tra đang làm bị bỏ mà không báo | Bỏ bài cũ là đúng, thiếu một dòng giải thích | MNB-005 |
-| Bấm đúp Thoát mở trang Tạo bộ thẻ | Hai nút ở cùng vị trí | MNB-006 |
-| Đánh dấu “Đã nhớ” không tính vào “Đã thuộc” | Giao diện đã giải thích. Đổi cách tính là đổi luật chấm | MNB-007 |
+| Đánh dấu “Đã nhớ” không tính vào “Đã thuộc” | Giao diện đã giải thích trong nút thông tin. Đổi cách tính là đổi luật chấm | MNB-007 |
+| Độ trễ nhập liệu khi soạn bộ thẻ rất lớn (600 thẻ) | `EditSet` render toàn bộ danh sách thẻ trong `Reorder.Group` | Khi tối ưu trình soạn |
 | Ca Gravity có thể quá giờ khi máy tải nặng | Chạy với `--maxWorkers=4` | Khi sửa Gravity |
 | Node 24.13 thấp hơn mức jsdom yêu cầu | Cần Node 24.15 trở lên, chủ dự án tự quyết định cập nhật | |
 
