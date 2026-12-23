@@ -460,7 +460,7 @@ export default function ImportBank() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--oq-text-soft)]">
                         <span className="font-bold">
-                          Câu {q.originalIndex} · <code>{q.id}</code> · {q.type}
+                          Câu {q.originalIndex} · <code>{q.id}</code> · {t.banks.questionType(q.type)}
                         </span>
                         <span className="flex flex-wrap items-center gap-2">
                           {q.chapter && <span>{q.chapter}</span>}
@@ -497,16 +497,30 @@ export default function ImportBank() {
               </section>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <Button variant="secondary" onClick={() => setStep('source')}>
-                Quay lại sửa
-              </Button>
-              <Button
-                onClick={() => void commit()}
-                disabled={saving || conflictChecking || report.errors.length > 0 || report.questions.length === 0}
-              >
-                {saving ? 'Đang lưu…' : `Lưu ngân hàng (${report.questions.length} câu)`}
-              </Button>
+            <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[var(--oq-text-soft)]">
+                <span>
+                  Hợp lệ: <strong className="text-mint-ink">{report.stats.valid}</strong>/{report.stats.total}
+                </span>
+                <span>
+                  Lỗi: <strong className={report.stats.errorCount > 0 ? 'text-coral-ink' : ''}>{report.stats.errorCount}</strong>
+                </span>
+                <span>
+                  Cảnh báo: <strong className={report.stats.warningCount > 0 ? 'text-lemon-ink' : ''}>{report.stats.warningCount}</strong>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setStep('source')}>
+                  Quay lại sửa
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => void commit()}
+                  disabled={saving || conflictChecking || report.errors.length > 0 || report.questions.length === 0}
+                >
+                  {saving ? 'Đang lưu…' : `Lưu ngân hàng (${report.questions.length} câu)`}
+                </Button>
+              </div>
             </div>
           </div>
         )

@@ -114,7 +114,10 @@ export default function ExamResult() {
                 className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                  <span className="text-[var(--oq-text-soft)]">Câu gốc #{q.originalIndex}</span>
+                  <span className="text-[var(--oq-text-soft)]">
+                    Câu gốc #{q.originalIndex}
+                    {q.type !== 'single_choice' && ` · ${t.banks.questionType(q.type)}`}
+                  </span>
                   <span
                     className={
                       'rounded-md px-2 py-0.5 ' +

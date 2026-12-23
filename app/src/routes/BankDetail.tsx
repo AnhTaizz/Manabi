@@ -505,9 +505,9 @@ export default function BankDetail() {
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--oq-text-soft)]">
                       <span>Câu {q.originalIndex}</span>
                       {q.chapter && <span>· {q.chapter}</span>}
-                      {q.type === 'multiple_choice' && (
+                      {q.type !== 'single_choice' && (
                         <span className="rounded bg-indigo-soft px-1.5 py-0.5 text-indigo-ink">
-                          Nhiều đáp án
+                          {t.banks.questionType(q.type)}
                         </span>
                       )}
                       {q.correctOptionIds.length === 0 && (
@@ -671,8 +671,8 @@ export default function BankDetail() {
               onChange={(e) => setQType(e.target.value as QuestionType)}
               className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold"
             >
-              <option value="single_choice">Chọn 1 đáp án</option>
-              <option value="multiple_choice">Chọn nhiều đáp án</option>
+              <option value="single_choice">Một đáp án</option>
+              <option value="multiple_choice">Nhiều đáp án</option>
               <option value="true_false">Đúng / Sai</option>
             </select>
             <Input
