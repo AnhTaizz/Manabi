@@ -55,35 +55,32 @@ const progressFor = (setId) =>
   }, setId)
 
 await page.goto(BASE, { waitUntil: 'networkidle' })
-await page.getByRole('link', { name: 'Try OpenQuiz' }).first().click()
-await page.waitForURL('**/home', { timeout: 10000 })
-await page.getByRole('link', { name: /create a set/i }).click()
-await page.getByLabel('Set title').fill('Cell Biology')
-await page.getByRole('button', { name: 'Import' }).click()
-await page.getByLabel('Terms to import').fill(PAIRS.map(([t, d]) => `${t}${TAB}${d}`).join('\n'))
-await page.getByRole('button', { name: /import 6 terms/i }).click()
-await page.getByRole('button', { name: 'Create set' }).click()
+await page.getByRole('link', { name: 'Tự nhập từng thẻ' }).click()
+await page.getByLabel('Tên bộ thẻ').fill('Cell Biology')
+await page.getByRole('button', { name: 'Nhập dữ liệu' }).click()
+await page.getByLabel('Dữ liệu cần nhập').fill(PAIRS.map(([t, d]) => `${t}${TAB}${d}`).join('\n'))
+await page.getByRole('button', { name: /nhập 6 thẻ/i }).click()
+await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
 await page.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 10000 })
 const setUrl = page.url()
 const setId = setUrl.split('/set/')[1]
 
 await step('flashcards: flips both ways, navigates, and sorts', async () => {
   await page.goto(`${setUrl}/flashcards`, { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: /show definition/i }).click()
-  await page.getByRole('button', { name: /show term/i }).waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: /show term/i }).click()
-  await page.getByRole('button', { name: /show definition/i }).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: /xem định nghĩa/i }).click()
+  await page.getByRole('button', { name: /xem thuật ngữ/i }).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: /xem thuật ngữ/i }).click()
+  await page.getByRole('button', { name: /xem định nghĩa/i }).waitFor({ timeout: 5000 })
 
-  await page.getByRole('button', { name: 'Next card' }).click()
+  await page.getByRole('button', { name: 'Thẻ tiếp theo' }).click()
   await page.getByText('2 / 6').waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: 'Previous card' }).click()
+  await page.getByRole('button', { name: 'Thẻ trước' }).click()
   await page.getByText('1 / 6').waitFor({ timeout: 5000 })
 
-  await page.getByRole('button', { name: /sort by know/i }).click()
-  await page.getByRole('button', { name: /know it/i }).click()
-  await page.getByText('1 know').waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: /still learning/i }).click()
-  await page.getByText('1 still learning').waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Đã nhớ', exact: true }).click()
+  await page.getByText('Đã nhớ 1 · Chưa nhớ 0').waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Chưa nhớ', exact: true }).click()
+  await page.getByText('Đã nhớ 1 · Chưa nhớ 1').waitFor({ timeout: 5000 })
 })
 
 await step('learn: a correct answer advances mastery', async () => {
@@ -96,10 +93,10 @@ await step('learn: a correct answer advances mastery', async () => {
   const option = page.locator('button').filter({ hasText: new RegExp(`^[1-4]\\s*${answer}$`) })
   if (await option.count()) await option.first().click()
   else {
-    await page.getByLabel('Your answer').fill(answer)
+    await page.getByLabel('Câu trả lời của bạn').fill(answer)
     await page.keyboard.press('Enter')
   }
-  await page.getByRole('button', { name: 'Continue', exact: true }).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).waitFor({ timeout: 5000 })
 
   const after = (await progressFor(setId)).reduce((n, r) => n + r.correct, 0)
   if (after <= before) throw new Error(`correct count did not rise (${before} -> ${after})`)
@@ -115,11 +112,11 @@ await step('learn: a wrong answer reveals the right one', async () => {
     .filter({ hasNotText: answer })
   if (await wrong.count()) {
     await wrong.first().click()
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor({ timeout: 5000 })
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).waitFor({ timeout: 5000 })
   } else {
-    await page.getByLabel('Your answer').fill('definitely not it')
+    await page.getByLabel('Câu trả lời của bạn').fill('definitely not it')
     await page.keyboard.press('Enter')
-    await page.getByText(/correct answer/i).waitFor({ timeout: 5000 })
+    await page.getByText(/đáp án đúng/i).waitFor({ timeout: 5000 })
   }
 })
 
@@ -144,20 +141,20 @@ await step('write: accepts a correct answer, then forgives a typo', async () => 
   const first = await settledPrompt(null)
   const answer = DEF_OF.get(first)
   if (!answer) throw new Error(`unknown prompt "${first}"`)
-  await page.getByLabel('Your answer').fill(answer)
+  await page.getByLabel('Câu trả lời của bạn').fill(answer)
   await page.keyboard.press('Enter')
-  await page.getByText(/^Correct$/).waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByText(/^Chính xác$/).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
 
   const second = await settledPrompt(first)
   const expected = DEF_OF.get(second)
   if (!expected) throw new Error(`unknown prompt "${second}"`)
   const typo = expected.slice(0, -1)
-  await page.getByLabel('Your answer').fill(typo)
+  await page.getByLabel('Câu trả lời của bạn').fill(typo)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(400)
   const verdict = (await page.locator('[role="status"]').first().textContent()) ?? '(none)'
-  if (!/watch your spelling/i.test(verdict)) {
+  if (!/xem lại chính tả/i.test(verdict)) {
     throw new Error(`typed "${typo}" for "${second}" (expected "${expected}") but got: ${verdict.slice(0, 90)}`)
   }
 })
@@ -167,67 +164,70 @@ await step('write: a wrong answer shows the expected one and can be overridden',
   const prompt = await settledPrompt(null)
   const expected = DEF_OF.get(prompt)
   if (!expected) throw new Error(`unknown prompt "${prompt}"`)
-  await page.getByLabel('Your answer').fill('definitely not it')
+  await page.getByLabel('Câu trả lời của bạn').fill('definitely not it')
   await page.keyboard.press('Enter')
-  await page.getByText(/correct answer/i).waitFor({ timeout: 5000 })
+  await page.getByText(/đáp án đúng/i).waitFor({ timeout: 5000 })
   // The revealed answer must be the one for the prompt on screen.
   const shown = (await page.locator('[role="status"]').first().textContent()) ?? ''
   if (!shown.includes(expected)) {
     throw new Error(`prompt "${prompt}" revealed "${shown.slice(0, 60)}", expected "${expected}"`)
   }
-  await page.getByRole('button', { name: /i was right/i }).click()
-  await page.getByText(/^Correct$/).waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: /tôi trả lời đúng/i }).click()
+  await page.getByText(/^Chính xác$/).waitFor({ timeout: 5000 })
 })
 
 await step('spell: audio prompt, and a wrong spelling is shown back', async () => {
   await page.goto(`${setUrl}/spell`, { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: /play the audio again/i }).waitFor({ timeout: 5000 })
-  await page.getByLabel(/type what you hear/i).fill('zzzz')
+  await page.getByRole('button', { name: /nghe lại/i }).waitFor({ timeout: 5000 })
+  await page.getByLabel(/gõ từ bạn nghe được/i).fill('zzzz')
   await page.keyboard.press('Enter')
-  await page.getByText(/the correct spelling is/i).waitFor({ timeout: 5000 })
+  await page.getByText(/cách viết đúng/i).waitFor({ timeout: 5000 })
+  // Enter carries on, as the button's own hint says.
+  await page.keyboard.press('Enter')
+  await page.getByText('Câu 2 / 6').waitFor({ timeout: 5000 })
 })
 
 await step('test: answering everything correctly scores 100%', async () => {
   await page.goto(`${setUrl}/test`, { waitUntil: 'networkidle' })
-  for (const label of ['Multiple choice', 'True / false', 'Matching']) {
+  for (const label of ['Trắc nghiệm', 'Đúng hoặc sai', 'Nối cặp']) {
     const toggle = page.getByRole('switch', { name: label })
     if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
   }
-  await page.getByLabel(/question count/i).fill('4')
-  await page.getByRole('button', { name: 'Start test' }).click()
-  await page.getByText('Question 1').waitFor({ timeout: 5000 })
+  await page.getByLabel('Số câu hỏi', { exact: true }).fill('4')
+  await page.getByRole('button', { name: 'Bắt đầu làm bài' }).click()
+  await page.getByText('Câu 1').waitFor({ timeout: 5000 })
 
   const cards = await page.getByRole('group').all()
   for (const [i, card] of cards.entries()) {
     const prompt = (await card.locator('p').first().textContent())?.trim() ?? ''
     const answer = DEF_OF.get(prompt)
     if (!answer) throw new Error(`unknown prompt "${prompt}"`)
-    await card.getByLabel(`Answer for question ${i + 1}`).fill(answer)
+    await card.getByLabel(`Câu trả lời cho câu ${i + 1}`).fill(answer)
   }
-  await page.getByRole('button', { name: 'Submit test' }).click()
+  await page.getByRole('button', { name: 'Nộp bài' }).click()
   await page.getByText('100%').waitFor({ timeout: 8000 })
 })
 
 await step('match: clearing the board records a best time', async () => {
   await page.goto(`${setUrl}/match`, { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: 'Start game' }).click()
-  await page.getByText('12 tiles left').waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Bắt đầu chơi' }).click()
+  await page.getByText('Còn 12 ô').waitFor({ timeout: 5000 })
   for (const [term, def] of PAIRS) {
     const tile = page.getByRole('button', { name: term, exact: true })
     if (!(await tile.count())) continue
     await tile.click()
     await page.getByRole('button', { name: def, exact: true }).click()
   }
-  await page.getByText(/new personal best|board cleared/i).waitFor({ timeout: 8000 })
+  await page.getByText(/kỷ lục mới|đã ghép hết/i).waitFor({ timeout: 8000 })
 })
 
 await step('gravity: a correct answer scores', async () => {
   await page.goto(`${setUrl}/gravity`, { waitUntil: 'networkidle' })
-  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.getByRole('button', { name: 'Bắt đầu chơi' }).click()
   const falling = await page.getByTestId('falling-prompt').textContent()
   const answer = DEF_OF.get(falling ?? '')
   if (!answer) throw new Error(`unknown falling term "${falling}"`)
-  await page.getByLabel(/type the answer/i).fill(answer)
+  await page.getByLabel('Nhập đáp án', { exact: true }).fill(answer)
   await page.keyboard.press('Enter')
   await page.getByText(/^[1-9]\d*$/).first().waitFor({ timeout: 5000 })
 })
@@ -235,8 +235,8 @@ await step('gravity: a correct answer scores', async () => {
 await step('stats reflects everything that was studied', async () => {
   await page.goto(`${BASE}/stats`, { waitUntil: 'networkidle' })
   await page.getByText('Cell Biology').first().waitFor({ timeout: 5000 })
-  await page.getByText(/best match/i).waitFor({ timeout: 5000 })
-  await page.getByText(/best test 100%/i).waitFor({ timeout: 5000 })
+  await page.getByText(/ghép cặp [\d,:]+ giây/i).waitFor({ timeout: 5000 })
+  await page.getByText(/kiểm tra 100%/i).waitFor({ timeout: 5000 })
 })
 
 await browser.close()

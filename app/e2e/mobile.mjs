@@ -163,23 +163,24 @@ for (const [profile, device] of PROFILES) {
   const page = await context.newPage()
   page.on('pageerror', (e) => note(profile, `page error: ${e.message}`))
 
-  // Landing
+  // Straight into the app, nothing saved yet
   await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.getByRole('link', { name: 'Try OpenQuiz' }).first().waitFor({ timeout: 10000 })
-  await checkNoOverflow(page, profile, 'landing')
-  await checkTapTargets(page, profile, 'landing')
-
-  // Into the app and build a set
-  await page.getByRole('link', { name: 'Try OpenQuiz' }).first().click()
-  await page.waitForURL('**/home', { timeout: 10000 })
-  await checkNoOverflow(page, profile, 'home')
-
-  await page.getByRole('link', { name: /create a set/i }).click()
-  await page.getByLabel('Set title').fill('Cell Biology')
-  await checkNoZoomOnFocus(page, profile, 'editor')
-  await page.getByRole('button', { name: 'Import' }).click()
   await page
-    .getByLabel('Terms to import')
+    .getByRole('heading', { name: 'Bắt đầu với bộ thẻ đầu tiên' })
+    .waitFor({ timeout: 10000 })
+  await checkNoOverflow(page, profile, 'empty home')
+  await checkTapTargets(page, profile, 'empty home')
+
+  // Build a set
+
+  await page.getByRole('link', { name: 'Tự nhập từng thẻ' }).click()
+  await page.getByLabel('Tên bộ thẻ').fill('Cell Biology')
+  await checkNoZoomOnFocus(page, profile, 'editor')
+  await checkNoOverflow(page, profile, 'editor')
+  await checkTapTargets(page, profile, 'editor')
+  await page.getByRole('button', { name: 'Nhập dữ liệu' }).click()
+  await page
+    .getByLabel('Dữ liệu cần nhập')
     .fill(
       [
         'mitochondria\tpowerhouse of the cell',
@@ -193,8 +194,8 @@ for (const [profile, device] of PROFILES) {
   await checkNoOverflow(page, profile, 'import dialog')
   await checkNoZoomOnFocus(page, profile, 'import dialog')
   await checkDialogFits(page, profile, 'import dialog')
-  await page.getByRole('button', { name: /import 6 terms/i }).click()
-  await page.getByRole('button', { name: 'Create set' }).click()
+  await page.getByRole('button', { name: /nhập 6 thẻ/i }).click()
+  await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
   await page.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 10000 })
   const setUrl = page.url()
   await checkNoOverflow(page, profile, 'set page')
@@ -202,16 +203,21 @@ for (const [profile, device] of PROFILES) {
 
   for (const mode of ['flashcards', 'learn', 'write', 'spell', 'test', 'match', 'gravity']) {
     await page.goto(`${setUrl}/${mode}`, { waitUntil: 'networkidle' })
-    if (mode === 'test') await page.getByRole('button', { name: 'Start test' }).click()
+    if (mode === 'test') await page.getByRole('button', { name: 'Bắt đầu làm bài' }).click()
     if (mode === 'match' || mode === 'gravity') {
-      await page.getByRole('button', { name: 'Start game' }).click()
+      await page.getByRole('button', { name: 'Bắt đầu chơi' }).click()
     }
     await page.waitForTimeout(350)
     await checkNoOverflow(page, profile, mode)
     await checkNoZoomOnFocus(page, profile, mode)
     await checkFillsViewport(page, profile, mode)
+    await checkTapTargets(page, profile, mode)
   }
 
+  await page.goto(BASE, { waitUntil: 'networkidle' })
+  await page.getByText('Cell Biology').first().waitFor({ timeout: 10000 })
+  await checkNoOverflow(page, profile, 'home')
+  await checkTapTargets(page, profile, 'home')
   await page.goto(`${BASE}/library`, { waitUntil: 'networkidle' })
   await checkNoOverflow(page, profile, 'library')
   await checkNoZoomOnFocus(page, profile, 'library')

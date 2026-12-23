@@ -39,18 +39,18 @@ let link = ''
 
 await step('a set can be shared as a link', async () => {
   await a.goto(`${BASE}/create`, { waitUntil: 'networkidle' })
-  await a.getByLabel('Set title').fill('Sent By Link')
-  await a.getByRole('button', { name: 'Import' }).click()
+  await a.getByLabel('Tên bộ thẻ').fill('Sent By Link')
+  await a.getByRole('button', { name: 'Nhập dữ liệu' }).click()
   await a
-    .getByLabel('Terms to import')
+    .getByLabel('Dữ liệu cần nhập')
     .fill(`café${TAB}coffee\nnaïve${TAB}unworldly\n日本語${TAB}Japanese\ndelta${TAB}fourth`)
-  await a.getByRole('button', { name: /import 4 terms/i }).click()
-  await a.getByRole('button', { name: 'Create set' }).click()
+  await a.getByRole('button', { name: /nhập 4 thẻ/i }).click()
+  await a.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
   await a.getByRole('heading', { name: 'Sent By Link' }).waitFor({ timeout: WAIT })
 
-  await a.getByRole('button', { name: 'More options' }).click()
-  await a.getByRole('menuitem', { name: /share as a link/i }).click()
-  const field = a.getByLabel('Share link')
+  await a.getByRole('button', { name: 'Thao tác khác' }).click()
+  await a.getByRole('menuitem', { name: /chia sẻ bằng liên kết/i }).click()
+  const field = a.getByLabel('Liên kết chia sẻ')
   await field.waitFor({ timeout: WAIT })
   for (let i = 0; i < 40 && !link.startsWith('http'); i++) {
     link = (await field.inputValue()).trim()
@@ -79,7 +79,7 @@ await step(
   'the link opens on a device that has never seen the app',
   async () => {
     await b.goto(link, { waitUntil: 'domcontentloaded' })
-    await b.getByText('Shared with you').waitFor({ timeout: WAIT })
+    await b.getByText('Bộ thẻ được chia sẻ với bạn').waitFor({ timeout: WAIT })
     await b.getByRole('heading', { name: 'Sent By Link' }).waitFor({ timeout: WAIT })
   },
   b,
@@ -90,7 +90,7 @@ await step(
   async () => {
     await b.getByText('café').waitFor({ timeout: WAIT })
     await b.getByText('日本語').waitFor({ timeout: WAIT })
-    await b.getByText(/nothing is saved until you add it/i).waitFor({ timeout: WAIT })
+    await b.getByText(/chưa lưu vào thư viện/i).waitFor({ timeout: WAIT })
   },
   b,
 )
@@ -103,7 +103,7 @@ await step('the fragment never reached the network', async () => {
 await step(
   'adding it saves the set to the receiving library',
   async () => {
-    await b.getByRole('button', { name: /add to my sets/i }).click()
+    await b.getByRole('button', { name: /thêm vào thư viện/i }).click()
     await b.waitForURL(/\/set\//, { timeout: WAIT })
     await b.goto(`${BASE}/library`, { waitUntil: 'domcontentloaded' })
     await b.getByText('Sent By Link').first().waitFor({ timeout: WAIT })
@@ -117,7 +117,7 @@ await step('a damaged link is explained rather than silently ignored', async () 
   const context = await browser.newContext()
   const page = await context.newPage()
   await page.goto(`${link.slice(0, link.indexOf('#') + 12)}`, { waitUntil: 'domcontentloaded' })
-  await page.getByText(/this link didn't work/i).waitFor({ timeout: WAIT })
+  await page.getByText(/liên kết không dùng được/i).waitFor({ timeout: WAIT })
   await context.close()
 })
 
