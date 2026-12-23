@@ -13,7 +13,7 @@ export function SetCard({ activity, folderName }: { activity: SetActivity; folde
       to={`/set/${set.id}`}
       className="flex h-full flex-col rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq active:bg-[var(--oq-surface-2)]"
     >
-      <h3 className="line-clamp-2 text-[17px] font-bold leading-snug">{set.title}</h3>
+      <h3 className="line-clamp-2 text-[17px] font-bold leading-snug wrap-anywhere">{set.title}</h3>
       {set.description && (
         <p className="mt-1 line-clamp-2 text-sm text-[var(--oq-text-soft)]">{set.description}</p>
       )}

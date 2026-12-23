@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { CardText, FlipCard } from '../../components/study/FlipCard'
@@ -22,14 +22,18 @@ import { useKeyboard } from '../../hooks/useKeyboard'
 import { recordModeStats, setKnown } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
+import { readPlace, writePlace } from '../../lib/place'
 import { speak } from '../../lib/tts'
 import type { PromptSide } from '../../lib/types'
+
+const DOUBLE_TAP_MS = 300
 
 type Sorted = Record<string, 'known' | 'learning'>
 
 export default function Flashcards() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const { set, loading, reloadSet } = useStudySet(id)
   const { settings, update } = useSettings()
 
@@ -51,8 +55,27 @@ export default function Flashcards() {
     [set?.terms, restrictIds],
   )
   const deck = useDeck(pool, { shuffled, starredOnly, seed })
+
+  // Pick up where this set was left. Only the full deck in its own order has a
+  // place worth keeping; a shuffled or narrowed one is different next time.
+  const wholeDeck = !shuffled && !starredOnly && !restrictIds
+  const lookedForPlace = useRef(false)
+  useEffect(() => {
+    if (!set || lookedForPlace.current) return
+    lookedForPlace.current = true
+    const place = readPlace(id)
+    const at = wholeDeck && place ? set.terms.findIndex((term) => term.id === place) : -1
+    // Reading storage once the set has loaded; the ref keeps it to one run.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (at > 0) setIndex(at)
+  }, [id, set, wholeDeck])
   const current = deck[index]
   const finished = index >= deck.length && deck.length > 0
+
+  useEffect(() => {
+    if (!wholeDeck || deck.length === 0 || !lookedForPlace.current) return
+    writePlace(id, index > 0 && current ? current.id : null)
+  }, [id, wholeDeck, deck.length, index, current])
 
   const promptSide: PromptSide = settings.promptSide
   const frontText = current ? (promptSide === 'term' ? current.term : current.definition) : ''
@@ -101,6 +124,14 @@ export default function Flashcards() {
     [current, go, id],
   )
 
+  // The second tap of a double tap lands on the next card, unread.
+  const lastTap = useRef(0)
+  const tapVerdict = (verdict: 'known' | 'learning') => (e: MouseEvent) => {
+    const doubled = e.detail > 1 && e.timeStamp - lastTap.current < DOUBLE_TAP_MS
+    lastTap.current = e.timeStamp
+    if (!doubled) void sortCurrent(verdict)
+  }
+
   const restart = useCallback(
     (onlyMissed = false) => {
       if (onlyMissed) {
@@ -136,8 +167,8 @@ export default function Flashcards() {
     ArrowRight: () => go(1),
     ' ': () => setFlipped((f) => !f),
     Enter: () => setFlipped((f) => !f),
-    a: () => void sortCurrent('learning'),
-    d: () => void sortCurrent('known'),
+    a: (e) => void (!e.repeat && sortCurrent('learning')),
+    d: (e) => void (!e.repeat && sortCurrent('known')),
     s: readAloud,
     },
     !optionsOpen,
@@ -155,11 +186,18 @@ export default function Flashcards() {
       progress={{ value: Math.min(index, deck.length), max: deck.length }}
       onSettings={() => setOptionsOpen(true)}
       actions={
-        autoplay && (
-          <IconButton label={t.flashcards.pause} active onClick={() => setAutoplay(false)}>
-            <IconPause />
-          </IconButton>
-        )
+        <>
+          {index > 0 && !finished && (
+            <Button variant="ghost" size="sm" onClick={() => restart()}>
+              {t.flashcards.startOver}
+            </Button>
+          )}
+          {autoplay && (
+            <IconButton label={t.flashcards.pause} active onClick={() => setAutoplay(false)}>
+              <IconPause />
+            </IconButton>
+          )}
+        </>
       }
     >
       <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-10 sm:px-6">
@@ -185,7 +223,7 @@ export default function Flashcards() {
                       {t.flashcards.reviewMissed(tally.learning)}
                     </Button>
                   )}
-                  <Button variant="ghost" onClick={() => navigate(`/set/${id}/learn`)}>
+                  <Button variant="ghost" onClick={() => navigate(`/set/${id}/learn`, { replace: true, state })}>
                     {t.flashcards.tryLearn}
                   </Button>
                 </div>
@@ -257,7 +295,7 @@ export default function Flashcards() {
                 size="lg"
                 className="flex-1 !px-3"
                 icon={<IconClose className="text-coral-ink" />}
-                onClick={() => void sortCurrent('learning')}
+                onClick={tapVerdict('learning')}
               >
                 {t.flashcards.notYet}
               </Button>
@@ -266,7 +304,7 @@ export default function Flashcards() {
                 size="lg"
                 className="flex-1 !px-3"
                 icon={<IconCheck className="text-mint-ink" />}
-                onClick={() => void sortCurrent('known')}
+                onClick={tapVerdict('known')}
               >
                 {t.flashcards.known}
               </Button>
@@ -329,15 +367,17 @@ export default function Flashcards() {
               setIndex(0)
             }}
           />
-          <Toggle
-            label={t.common.starredOnly}
-            hint={t.flashcards.starredHint}
-            checked={starredOnly}
-            onChange={(v) => {
-              setStarredOnly(v)
-              setIndex(0)
-            }}
-          />
+          {set.terms.some((term) => term.starred) && (
+            <Toggle
+              label={t.common.starredOnly}
+              hint={t.flashcards.starredHint}
+              checked={starredOnly}
+              onChange={(v) => {
+                setStarredOnly(v)
+                setIndex(0)
+              }}
+            />
+          )}
           <Toggle
             label={t.flashcards.autoplay}
             hint={t.flashcards.autoplayHint}

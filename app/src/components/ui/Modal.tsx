@@ -11,6 +11,8 @@ interface ModalProps {
   onClose: () => void
   title?: string
   children: ReactNode
+  /** Stays in view above the footer, for what must be read before acting. */
+  notice?: ReactNode
   footer?: ReactNode
   width?: string
 }
@@ -18,7 +20,15 @@ interface ModalProps {
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), select, textarea, summary, [tabindex="0"]'
 
-export function Modal({ open, onClose, title, children, footer, width = 'max-w-lg' }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  notice,
+  footer,
+  width = 'max-w-lg',
+}: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   // Focus moves in on open, stays in while open, and goes back on close.
@@ -104,6 +114,7 @@ export function Modal({ open, onClose, title, children, footer, width = 'max-w-l
               </header>
             )}
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+            {notice && <div className="shrink-0">{notice}</div>}
             {footer && (
               <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[var(--oq-line)] px-6 py-4">
                 {footer}

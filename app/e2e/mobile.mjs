@@ -130,6 +130,31 @@ async function checkFillsViewport(page, profile, where) {
  * Regression: the overlay's safe-area padding once replaced its 1rem frame
  * rather than adding to it, leaving the dialog flush against both edges.
  */
+/** The warning about unusable cards has to be seen before "import" is pressed. */
+async function checkImportWarning(page, profile) {
+  const field = page.getByLabel('Dữ liệu cần nhập')
+  const cards = await field.inputValue()
+  await field.fill('mitochondria\tpowerhouse\nribosome\nnucleus\tholds the DNA')
+  const hidden = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const box = dialog.querySelector('[role="status"]')?.getBoundingClientRect()
+    if (!box) return 'missing'
+    const at = document.elementFromPoint(box.left + box.width / 2, box.bottom - 4)
+    return at?.closest('[role="status"]') ? null : `covered or off screen at y=${Math.round(box.bottom)}`
+  })
+  if (hidden) note(profile, `import dialog: warning about a missing side is ${hidden}`)
+  await field.fill(cards)
+}
+
+/** Judging a card is the point of the page, so it may not need scrolling. */
+async function checkVerdictsVisible(page, profile) {
+  const bottom = await page
+    .getByRole('button', { name: 'Đã nhớ' })
+    .evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+  const height = page.viewportSize().height
+  if (bottom > height) note(profile, `flashcards: verdict buttons end at ${bottom} of ${height}px`)
+}
+
 async function checkDialogFits(page, profile, where) {
   const box = await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"]')
@@ -194,6 +219,7 @@ for (const [profile, device] of PROFILES) {
   await checkNoOverflow(page, profile, 'import dialog')
   await checkNoZoomOnFocus(page, profile, 'import dialog')
   await checkDialogFits(page, profile, 'import dialog')
+  await checkImportWarning(page, profile)
   await page.getByRole('button', { name: /nhập 6 thẻ/i }).click()
   await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
   await page.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 10000 })
@@ -211,6 +237,7 @@ for (const [profile, device] of PROFILES) {
     await checkNoOverflow(page, profile, mode)
     await checkNoZoomOnFocus(page, profile, mode)
     await checkFillsViewport(page, profile, mode)
+    if (mode === 'flashcards') await checkVerdictsVisible(page, profile)
     await checkTapTargets(page, profile, mode)
   }
 

@@ -104,7 +104,18 @@ export function TopNav() {
             pathname !== '/library' && 'lg:ml-0',
           )}
         >
+          {pathname !== '/library' && (
+            <IconButton
+              label={t.nav.openSearch}
+              className="lg:hidden"
+              onClick={() => navigate('/library', { state: { search: true } })}
+            >
+              <IconSearch />
+            </IconButton>
+          )}
           <IconButton
+            // Settings has it too; a phone's bar has room for one of the two.
+            className="max-sm:hidden"
             label={isDark ? t.nav.toLight : t.nav.toDark}
             onClick={() => update({ theme: isDark ? 'light' : 'dark' })}
           >

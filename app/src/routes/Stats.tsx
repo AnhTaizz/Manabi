@@ -8,6 +8,7 @@ import { ProgressBar } from '../components/ui/Progress'
 import { useAsync } from '../hooks/useAsync'
 import { db } from '../lib/db'
 import { listSets } from '../store/sets'
+import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import { t } from '../i18n/vi'
 import { formatMs, formatNumber, formatRelative } from '../lib/format'
@@ -33,7 +34,7 @@ async function loadStats(): Promise<{ rows: Row[]; progress: Progress[] }> {
     const byTerm = new Map(
       progress.filter((p) => p.setId === set.id).map((p) => [p.termId, p]),
     )
-    const tally = tallyMastery(set.terms, byTerm)
+    const tally = tallyMastery(set.terms.filter(isComplete), byTerm)
     return {
       set,
       mastered: tally.mastered,

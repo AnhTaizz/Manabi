@@ -7,10 +7,12 @@ import {
   DEFAULT_IMPORT_OPTIONS,
   parseImport,
   suggestSeparator,
+  tidyPaste,
   type ImportOptions,
   type RowSeparator,
   type TermSeparator,
 } from '../lib/parseImport'
+import { isComplete } from '../lib/complete'
 import type { Term } from '../lib/types'
 
 const TERM_CHOICES: Array<{ value: TermSeparator; label: string }> = [
@@ -81,7 +83,8 @@ export function ImportModal({
 
   const preview = useMemo(() => parseImport(text, options), [text, options])
 
-  const missing = preview.filter((term) => !term.definition).length
+  const missing = preview.filter((term) => !isComplete(term)).length
+  const tidied = useMemo(() => tidyPaste(text), [text])
   const suggestion = useMemo(() => suggestSeparator(preview), [preview])
 
   const commit = () => {
@@ -97,13 +100,49 @@ export function ImportModal({
       onClose={onClose}
       title={t.import.title}
       width="max-w-2xl"
+      // Not in the scrolling part: there the dialog's own buttons hid it on a
+      // phone, and unusable cards were imported unseen.
+      notice={
+        (tidied !== null || missing > 0) && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-lemon-soft px-6 py-2.5 text-sm font-semibold text-lemon-ink"
+          >
+            <span className="min-w-0 flex-1 basis-52">
+              {tidied !== null ? t.import.looksLikeList : t.import.missing(missing, preview.length)}
+            </span>
+            {tidied !== null ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setText(tidied)
+                  setOptions(DEFAULT_IMPORT_OPTIONS)
+                }}
+              >
+                {t.import.tidy}
+              </Button>
+            ) : (
+              suggestion && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setOptions((o) => ({ ...o, ...suggestion.options }))}
+                >
+                  {t.import.useSuggestion(suggestion.name)}
+                </Button>
+              )
+            )}
+          </div>
+        )
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             {t.common.cancel}
           </Button>
           <Button onClick={commit} disabled={preview.length === 0}>
-            {preview.length > 0 ? t.import.submitN(preview.length) : t.import.submit}
+            {preview.length > 0 ? t.import.submitN(preview.length, missing) : t.import.submit}
           </Button>
         </>
       }
@@ -162,23 +201,6 @@ export function ImportModal({
 
       {preview.length > 0 && (
         <div className="mt-5">
-          {missing > 0 && (
-            <div
-              role="status"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink"
-            >
-              <span className="min-w-0 flex-1">{t.import.missing(missing, preview.length)}</span>
-              {suggestion && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setOptions((o) => ({ ...o, ...suggestion.options }))}
-                >
-                  {t.import.useSuggestion(suggestion.name)}
-                </Button>
-              )}
-            </div>
-          )}
           <p className="mb-2 text-[13px] font-bold text-[var(--oq-text-soft)]">
             {t.import.preview}
           </p>
@@ -191,7 +213,11 @@ export function ImportModal({
                   (i % 2 ? 'bg-[var(--oq-bg)]' : '')
                 }
               >
-                <span className="truncate font-semibold">{term.term || '—'}</span>
+                {term.term ? (
+                  <span className="truncate font-semibold">{term.term}</span>
+                ) : (
+                  <span className="font-semibold text-lemon-ink">{t.import.noTerm}</span>
+                )}
                 {term.definition ? (
                   <span className="truncate text-[var(--oq-text-soft)]">{term.definition}</span>
                 ) : (

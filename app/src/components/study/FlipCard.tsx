@@ -40,7 +40,9 @@ export function FlipCard({
       key="card"
       initial={{ opacity: 0, x: direction * 90 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: direction * -90 }}
+      // A spring only ends once it has settled, and the next card waits for that:
+      // the page stood empty for almost half a second between cards.
+      exit={{ opacity: 0, x: direction * -40, transition: { duration: 0.1 } }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
       className={clsx('perspective-1000 relative w-full', className)}
     >
@@ -63,7 +65,7 @@ export function FlipCard({
         animate={{ rotateY: flipped ? 180 : 0 }}
         transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
         whileHover={{ scale: 1.004 }}
-        className="preserve-3d relative h-[clamp(320px,52svh,460px)] w-full cursor-pointer rounded-2xl"
+        className="preserve-3d relative h-[clamp(min(320px,45svh),52svh,460px)] w-full cursor-pointer rounded-2xl"
       >
         <div className={FACE} aria-hidden={flipped}>
           {front}
@@ -92,7 +94,7 @@ export function CardText({ children, lang }: { children: ReactNode; lang?: strin
     <p
       lang={lang}
       className={clsx(
-        'max-h-full overflow-y-auto text-center font-semibold leading-snug no-scrollbar',
+        'max-h-full max-w-full overflow-y-auto text-center font-semibold leading-snug wrap-anywhere no-scrollbar',
         size,
       )}
     >

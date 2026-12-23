@@ -1,5 +1,6 @@
 import { Page } from '../components/layout/AppShell'
 import { SetCard, SetCardGrid } from '../components/SetCard'
+import { Link } from 'react-router-dom'
 import { ButtonLink } from '../components/ui/Button'
 import { ProgressBar } from '../components/ui/Progress'
 import { useAsync } from '../hooks/useAsync'
@@ -11,17 +12,22 @@ const OTHERS_SHOWN = 6
 
 /** The set to pick up again, with studying one tap away. */
 function UpNext({ activity }: { activity: SetActivity }) {
-  const { set, mastered, total, lastStudied } = activity
+  const { set, mastered, learning, known, total, lastStudied } = activity
   return (
     <section className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:p-7">
       <h1 className="text-sm font-semibold text-[var(--oq-text-soft)]">
         {lastStudied > 0 ? t.home.lastStudied : t.home.readyToStudy}
       </h1>
-      <p className="mt-1 text-2xl font-bold leading-snug">{set.title}</p>
+      <p className="mt-1 text-2xl font-bold leading-snug wrap-anywhere">{set.title}</p>
       <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
-        {t.home.masteredOf(mastered, total)}
-        {' · '}
-        {lastStudied > 0 ? t.home.studiedAt(formatRelative(lastStudied)) : t.home.notStudied}
+        {[
+          t.home.masteredOf(mastered, total),
+          learning > 0 && t.common.learningN(learning),
+          known > 0 && mastered < total && t.common.knownN(known),
+          lastStudied > 0 ? t.home.studiedAt(formatRelative(lastStudied)) : t.home.notStudied,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
       <ProgressBar className="mt-4" value={mastered} max={total} color="var(--color-mint)" />
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -56,6 +62,12 @@ export default function Home() {
               {t.home.typeCards}
             </ButtonLink>
           </div>
+          <p className="mt-8 text-sm text-[var(--oq-text-soft)]">
+            {t.home.haveBackup}{' '}
+            <Link to="/settings" className="font-semibold text-indigo-ink underline">
+              {t.home.restore}
+            </Link>
+          </p>
         </div>
       </Page>
     )

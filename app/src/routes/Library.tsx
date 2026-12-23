@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { EmptyState, SetCard, SetCardGrid } from '../components/SetCard'
 import { Button, ButtonLink, IconButton } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
 import { Segmented } from '../components/ui/Toggle'
-import { IconFolder, IconSearch, IconTrash } from '../components/ui/Icon'
+import { IconClose, IconFolder, IconSearch, IconTrash } from '../components/ui/Icon'
 import { useAsync } from '../hooks/useAsync'
 import { t } from '../i18n/vi'
 import { filterSets } from '../lib/search'
@@ -23,6 +23,9 @@ export default function Library() {
   const [folderModal, setFolderModal] = useState(false)
 
   const query = params.get('q') ?? ''
+  const folderId = params.get('folder')
+  const { state } = useLocation()
+  const openedToSearch = (state as { search?: boolean } | null)?.search === true
   const [deleting, setDeleting] = useState<Folder | null>(null)
   const { value: activity = [], loading } = useAsync(listActivity, [])
   const { value: folders = [], refresh: refreshFolders } = useAsync(listFolders, [])
@@ -34,8 +37,13 @@ export default function Library() {
         query,
       ),
     )
-    return activity.filter((a) => matching.has(a.set))
-  }, [activity, query])
+    return activity.filter(
+      (a) => matching.has(a.set) && (!folderId || a.set.folderId === folderId),
+    )
+  }, [activity, query, folderId])
+
+  const setQuery = (q: string) =>
+    setParams({ ...(folderId && { folder: folderId }), ...(q && { q }) }, { replace: true })
 
   const folderName = (id?: string) => folders.find((f) => f.id === id)?.name
 
@@ -68,12 +76,26 @@ export default function Library() {
               data-search
               type="search"
               value={query}
-              onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
+              autoFocus={openedToSearch}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder={t.library.filterPlaceholder}
               aria-label={t.library.filterLabel}
               className="!py-2.5 pl-11"
             />
           </div>
+        )}
+        {tab === 'sets' && folderId && folderName(folderId) && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-w-full"
+            aria-label={t.library.allSets(folderName(folderId)!)}
+            icon={<IconFolder width={16} height={16} className="shrink-0" />}
+            iconRight={<IconClose width={14} height={14} className="shrink-0" />}
+            onClick={() => setParams(query ? { q: query } : {})}
+          >
+            <span className="truncate">{folderName(folderId)}</span>
+          </Button>
         )}
         {tab === 'folders' && (
           <Button variant="secondary" size="sm" onClick={() => setFolderModal(true)}>
@@ -86,16 +108,22 @@ export default function Library() {
         {tab === 'sets' &&
           (loading ? null : filtered.length === 0 ? (
             <EmptyState
-              title={query ? t.library.noMatch : t.library.empty}
+              title={
+                query ? t.library.noMatch : folderId ? t.library.folderEmpty : t.library.empty
+              }
               body={
-                query ? t.library.noMatchBody : t.library.emptyBody
+                query
+                  ? t.library.noMatchBody
+                  : folderId
+                    ? t.library.folderEmptyBody
+                    : t.library.emptyBody
               }
               action={
                 query ? (
-                  <Button variant="secondary" onClick={() => setParams({})}>
+                  <Button variant="secondary" onClick={() => setQuery('')}>
                     {t.library.clearFilter}
                   </Button>
-                ) : (
+                ) : folderId ? undefined : (
                   <>
                     <ButtonLink to="/create?import=1">{t.home.importData}</ButtonLink>
                     <ButtonLink to="/create" variant="secondary">
@@ -129,13 +157,19 @@ export default function Library() {
                     key={folder.id}
                     className="flex items-center gap-4 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4"
                   >
-                    <IconFolder className="text-indigo-ink" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold">{folder.name}</p>
-                      <p className="text-xs text-[var(--oq-text-faint)]">
-                        {t.common.sets(owned.length)}
-                      </p>
-                    </div>
+                    <Link
+                      to={`/library?folder=${folder.id}`}
+                      onClick={() => setTab('sets')}
+                      className="flex min-w-0 flex-1 items-center gap-4"
+                    >
+                      <IconFolder className="shrink-0 text-indigo-ink" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">{folder.name}</span>
+                        <span className="block text-xs text-[var(--oq-text-faint)]">
+                          {t.common.sets(owned.length)}
+                        </span>
+                      </span>
+                    </Link>
                     <IconButton
                       label={t.library.deleteFolder(folder.name)}
                       onClick={() => setDeleting(folder)}

@@ -1,5 +1,5 @@
-import { useCallback, useState, type KeyboardEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
@@ -11,7 +11,9 @@ import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconCheck, IconClose } from '../../components/ui/Icon'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
+import { clearTest, readTest, writeTest } from '../../lib/testSession'
 import { recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
 import {
@@ -63,7 +65,6 @@ function moveOnEnter(e: KeyboardEvent<HTMLFormElement>) {
 
 export default function Test() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
   const { set, loading } = useStudySet(id)
   const { settings } = useSettings()
 
@@ -78,6 +79,49 @@ export default function Test() {
   const [asking, setAsking] = useState<'blanks' | 'exit' | 'options' | null>(null)
 
   const maxQuestions = Math.min(50, set?.terms.length ?? 0)
+  const terms = set?.terms
+  const leave = useExitStudy(id)
+
+  // Going back, following a link or reloading leaves without a chance to ask,
+  // so the test waits in this tab until it is handed in or given up.
+  const [resumed, setResumed] = useState(false)
+  const lookedForTest = useRef(false)
+  useEffect(() => {
+    if (!terms || lookedForTest.current) return
+    lookedForTest.current = true
+    const saved = readTest(id, terms)
+    if (!saved) return
+    // Reading storage once the set has loaded; the ref keeps it to one run.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setQuestions(saved.questions)
+    setAnswers(saved.answers)
+    setMatches(saved.matches)
+    setResumed(true)
+  }, [id, terms])
+
+  useEffect(() => {
+    if (!terms || !questions || marked) return
+    if (Object.keys(answers).length + Object.keys(matches).length === 0) return
+    writeTest(id, terms, { questions, answers, matches })
+  }, [answers, id, marked, matches, questions, terms])
+
+  const abandon = useCallback(() => {
+    clearTest(id)
+    setQuestions(null)
+    setResumed(false)
+  }, [id])
+
+  // Each stage replaces the whole page. Without this the first question opened
+  // wherever the setup screen had been scrolled to, with focus on nothing.
+  const stageRef = useRef<HTMLDivElement>(null)
+  const stage = !questions ? 'setup' : marked ? 'results' : 'questions'
+  const shownStage = useRef(stage)
+  useEffect(() => {
+    if (shownStage.current === stage) return
+    shownStage.current = stage
+    window.scrollTo({ top: 0 })
+    stageRef.current?.focus({ preventScroll: true })
+  }, [stage])
 
   const start = useCallback(() => {
     if (!set) return
@@ -120,8 +164,8 @@ export default function Test() {
     const total = totalWeight(questions)
     const score = total === 0 ? 0 : Math.round((correct / total) * 100)
     await recordModeStats(id, 'test', { score })
+    clearTest(id)
     setMarked({ correct, total, perQuestion })
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [answers, id, matches, questions, settings.typoTolerance])
 
   if (loading) return <ModeLoading />
@@ -137,7 +181,6 @@ export default function Test() {
     : 0
   const blanks = (questions?.length ?? 0) - answeredCount
   const inProgress = Boolean(questions) && !marked && answeredCount > 0
-  const leave = () => navigate(`/set/${id}`)
 
   return (
     <ModeChrome
@@ -147,7 +190,11 @@ export default function Test() {
       subtitle={set.title}
       progress={questions && !marked ? { value: answeredCount, max: questions.length } : undefined}
     >
-      <div className="mx-auto w-full max-w-[820px] flex-1 px-4 py-8 sm:px-6">
+      <div
+        ref={stageRef}
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[820px] flex-1 px-4 py-8 outline-none sm:px-6"
+      >
         {!questions ? (
           <ConfigScreen
             config={config}
@@ -162,7 +209,7 @@ export default function Test() {
             questions={questions}
             answers={answers}
             matches={matches}
-            onRetake={() => setQuestions(null)}
+            onRetake={abandon}
             onBack={leave}
           />
         ) : (
@@ -174,6 +221,11 @@ export default function Test() {
               else void submit()
             }}
           >
+            {resumed && (
+              <p role="status" className="mb-5 rounded-lg bg-indigo-soft px-4 py-3 text-sm">
+                {t.test.resumed}
+              </p>
+            )}
             <div className="space-y-5">
               {questions.map((question, index) => (
                 <QuestionCard
@@ -198,7 +250,7 @@ export default function Test() {
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => (inProgress ? setAsking('options') : setQuestions(null))}
+                  onClick={() => (inProgress ? setAsking('options') : abandon())}
                 >
                   {t.test.changeOptions}
                 </Button>
@@ -226,9 +278,9 @@ export default function Test() {
               <Button
                 variant="danger"
                 onClick={() => {
-                  if (asking === 'exit') leave()
-                  else setQuestions(null)
                   setAsking(null)
+                  abandon()
+                  if (asking === 'exit') leave()
                 }}
               >
                 {t.test.leave}
@@ -383,14 +435,14 @@ function QuestionCard({
           <div className="space-y-3">
             {question.prompts.map((prompt) => (
               <div key={prompt.id} className="grid items-center gap-3 sm:grid-cols-2">
-                <span className="text-sm font-semibold">
+                <span className="min-w-0 text-sm font-semibold wrap-anywhere">
                   {sideText(prompt, question.promptSide)}
                 </span>
                 <select
                   value={matches[`${question.id}:${prompt.id}`] ?? ''}
                   onChange={(e) => onMatch(prompt.id, e.target.value)}
                   aria-label={t.test.answerFor(sideText(prompt, question.promptSide))}
-                  className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-base pointer-fine:text-sm"
+                  className="w-full min-w-0 rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-base pointer-fine:text-sm"
                 >
                   <option value="">{t.test.choosePlaceholder}</option>
                   {question.answers.map((answer) => (
@@ -405,7 +457,7 @@ function QuestionCard({
         </>
       ) : (
         <>
-          <p className="mt-1 text-lg font-semibold leading-snug">{question.prompt}</p>
+          <p className="mt-1 text-lg font-semibold leading-snug wrap-anywhere">{question.prompt}</p>
 
           {question.type === 'written' && (
             <Input
@@ -431,7 +483,7 @@ function QuestionCard({
                     onClick={() => onAnswer(choice.id)}
                     aria-pressed={picked}
                     className={clsx(
-                      'rounded-xl border-2 px-4 py-3 text-left text-base leading-snug transition-colors sm:text-[15px]',
+                      'rounded-xl border-2 px-4 py-3 text-left text-base leading-snug transition-colors wrap-anywhere sm:text-[15px]',
                       picked
                         ? 'border-indigo-oq bg-indigo-soft'
                         : 'border-[var(--oq-line)] hover:border-indigo-oq',
@@ -446,7 +498,7 @@ function QuestionCard({
 
           {question.type === 'trueFalse' && (
             <>
-              <p className="mt-3 rounded-lg bg-[var(--oq-bg)] px-4 py-3 text-base">
+              <p className="mt-3 rounded-lg bg-[var(--oq-bg)] px-4 py-3 text-base wrap-anywhere">
                 {question.shown}
               </p>
               <p className="mt-3 text-sm text-[var(--oq-text-soft)]">{t.test.isThisRight}</p>

@@ -82,11 +82,14 @@ describe('tallyMastery', () => {
     const map = new Map([
       ['a', progress('a', 5)],
       ['b', progress('b', 2)],
+      // Said to be remembered on a flashcard, never answered.
+      ['c', { ...progress('c', 0), known: true }],
     ])
     expect(tallyMastery(terms, map)).toEqual({
       total: 4,
       mastered: 1,
       learning: 1,
+      known: 1,
       remaining: 3,
       percent: 25,
     })

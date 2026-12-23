@@ -29,6 +29,8 @@ export const t = {
     star: 'Gắn sao thẻ này',
     unstar: 'Bỏ sao thẻ này',
     options: 'Tùy chọn',
+    learningN: (n: number) => `Đang học ${n}`,
+    knownN: (n: number) => `Đã nhớ ${n} khi lật thẻ`,
     position: (n: number, total: number) => `Câu ${n} / ${total}`,
     starredOnly: 'Chỉ học thẻ gắn sao',
     forgiveTypos: 'Bỏ qua lỗi gõ nhỏ',
@@ -50,6 +52,7 @@ export const t = {
     settings: 'Cài đặt',
     search: 'Tìm bộ thẻ',
     create: 'Tạo bộ thẻ',
+    openSearch: 'Tìm trong thư viện',
     toLight: 'Chuyển sang giao diện sáng',
     toDark: 'Chuyển sang giao diện tối',
   },
@@ -67,6 +70,8 @@ export const t = {
     studiedAt: (when: string) => `học ${when}`,
     notStudied: 'chưa học lần nào',
     otherSets: 'Bộ thẻ khác',
+    haveBackup: 'Đã có tệp sao lưu?',
+    restore: 'Khôi phục trong Cài đặt',
     openLibrary: (n: number) => `Xem tất cả ${sets(n)}`,
   },
 
@@ -92,6 +97,9 @@ export const t = {
     noFolders: 'Chưa có thư mục',
     noFoldersBody: 'Dùng thư mục để gom các bộ thẻ cùng môn, cùng ngôn ngữ hoặc cùng kỳ thi.',
     folderName: 'Tên thư mục',
+    allSets: (name: string) => `Bỏ lọc thư mục ${name}`,
+    folderEmpty: 'Thư mục này chưa có bộ thẻ',
+    folderEmptyBody: 'Mở một bộ thẻ rồi chọn thư mục này ở đầu trang.',
     untitledFolder: 'Thư mục mới',
     create: 'Tạo',
     deleteFolder: (name: string) => `Xóa thư mục ${name}`,
@@ -155,11 +163,15 @@ export const t = {
     missing: (n: number, total: number) =>
       n === total
         ? 'Chưa tách được định nghĩa. Dấu phân tách đang chọn không có trong dữ liệu.'
-        : `${cards(n)} chưa có định nghĩa. Hãy kiểm tra các dòng đánh dấu bên dưới.`,
+        : `${cards(n)} thiếu một mặt. Thẻ thiếu sẽ không được đưa vào khi học.`,
+    looksLikeList: 'Có vẻ đây là bảng hoặc danh sách từ ChatGPT, còn lẫn ký hiệu và lời dẫn.',
+    tidy: 'Chuyển thành thẻ',
     useSuggestion: (name: string) => `Dùng ${name}`,
+    noTerm: 'Thiếu thuật ngữ',
     noDefinition: 'Thiếu định nghĩa',
     submit: 'Nhập thẻ',
-    submitN: (n: number) => `Nhập ${cards(n)}`,
+    submitN: (n: number, missing: number) =>
+      missing > 0 ? `Nhập ${cards(n)} (${missing} thẻ thiếu)` : `Nhập ${cards(n)}`,
   },
 
   set: {
@@ -172,8 +184,10 @@ export const t = {
     duplicate: 'Nhân bản bộ thẻ',
     reset: 'Đặt lại tiến độ',
     delete: 'Xóa bộ thẻ',
-    mastered: (n: number) => `Đã thuộc ${n}`,
-    remaining: (n: number) => `Còn ${n}`,
+    masteredMeans:
+      'Một thẻ được tính là đã thuộc khi bạn trả lời đúng nhiều lần trong Học thích ứng, Luyện viết, Nghe và viết hoặc Kiểm tra. Đánh dấu “Đã nhớ” khi lật thẻ không tính.',
+    incomplete: (n: number) => `${cards(n)} còn thiếu một mặt nên chưa được đưa vào khi học.`,
+    fillIn: 'Bổ sung',
     study: 'Học',
     games: 'Trò chơi',
     cardsHeading: 'Các thẻ trong bộ',
@@ -229,7 +243,6 @@ export const t = {
     notStarted: 'Chưa học',
     nextRound: 'Học lượt tiếp theo',
     takeTest: 'Làm bài kiểm tra',
-    starredNeedsFour: 'Cần ít nhất bốn thẻ gắn sao',
   },
 
   flashcards: {
@@ -245,6 +258,7 @@ export const t = {
     done: 'Bạn đã xem hết bộ thẻ',
     reviewed: (n: number) => `Đã xem ${cards(n)}`,
     again: 'Học lại từ đầu',
+    startOver: 'Từ đầu',
     reviewMissed: (n: number) => `Ôn ${cards(n)} chưa nhớ`,
     tryLearn: 'Chuyển sang Học thích ứng',
     frontSide: 'Mặt trước của thẻ',
@@ -331,6 +345,7 @@ export const t = {
     leaveTitle: 'Bỏ bài đang làm?',
     leaveBody: (n: number) => `${n} câu trả lời của bạn sẽ không được lưu.`,
     leave: 'Bỏ bài',
+    resumed: 'Đã mở lại bài bạn đang làm dở.',
     results: 'Kết quả',
     correctCount: (n: number, total: number) => `Đúng ${n}/${total}`,
     retake: 'Làm bài mới',

@@ -3,9 +3,10 @@ import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
-import { Button, ButtonLink } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { loadModeStats, recordModeStats } from '../../store/progress'
@@ -37,6 +38,7 @@ function buildTiles(terms: readonly Term[]): Tile[] {
 
 export default function Match() {
   const { id = '' } = useParams()
+  const exit = useExitStudy(id)
   const { set, loading } = useStudySet(id)
   const { value: stats } = useAsync(() => loadModeStats(id), [id])
 
@@ -184,9 +186,9 @@ export default function Match() {
               )}
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <Button onClick={start}>{t.match.again}</Button>
-                <ButtonLink to={`/set/${id}`} variant="secondary">
+                <Button variant="secondary" onClick={exit}>
                   {t.common.backToSet}
-                </ButtonLink>
+                </Button>
               </div>
             </motion.div>
           )}
@@ -222,7 +224,7 @@ export default function Match() {
                       transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                       className={clsx(
                         'flex min-h-[84px] items-center justify-center rounded-xl border-2 p-3 text-center sm:min-h-[110px]',
-                        'break-words text-base leading-snug transition-colors',
+                        'wrap-anywhere text-base leading-snug transition-colors',
                         isCleared && 'pointer-events-none',
                         isWrong && 'animate-shake border-coral bg-coral-soft',
                         isSelected && !isWrong && 'border-indigo-oq bg-indigo-soft',

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { WrittenAnswer } from '../../components/study/WrittenAnswer'
 import { ModeComplete, RoundSummary } from '../../components/study/RoundSummary'
-import { Button, ButtonLink, IconButton } from '../../components/ui/Button'
+import { Button, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useKeyboard } from '../../hooks/useKeyboard'
 import { overrideAnswer, recordAnswer } from '../../store/progress'
@@ -25,6 +26,8 @@ const ROUND_SIZE = 7
 export default function Write() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const exit = useExitStudy(id)
   const { set, progress, loading, reloadProgress, reloadSet } = useStudySet(id)
   const { settings, update } = useSettings()
 
@@ -143,8 +146,10 @@ export default function Write() {
               body={t.write.doneBody(mastery.total)}
               actions={
                 <>
-                  <ButtonLink to={`/set/${id}/test`}>{t.study.takeTest}</ButtonLink>
-                  <Button variant="secondary" onClick={() => navigate(`/set/${id}`)}>
+                  <Button onClick={() => navigate(`/set/${id}/test`, { replace: true, state })}>
+                    {t.study.takeTest}
+                  </Button>
+                  <Button variant="secondary" onClick={exit}>
                     {t.common.backToSet}
                   </Button>
                 </>
@@ -183,7 +188,7 @@ export default function Write() {
                     <p
                       data-testid="prompt"
                       lang={promptSide === 'term' ? set.termLang : set.defLang}
-                      className="text-xl font-semibold leading-snug sm:text-2xl"
+                      className="min-w-0 text-xl font-semibold leading-snug wrap-anywhere sm:text-2xl"
                     >
                       {retype ? expected : promptText}
                     </p>
@@ -238,14 +243,16 @@ export default function Write() {
               ]}
             />
           </div>
-          <Toggle
-            label={t.common.starredOnly}
-            checked={starredOnly}
-            onChange={(v) => {
-              setStarredOnly(v)
-              setQueue([])
-            }}
-          />
+          {set.terms.some((term) => term.starred) && (
+            <Toggle
+              label={t.common.starredOnly}
+              checked={starredOnly}
+              onChange={(v) => {
+                setStarredOnly(v)
+                setQueue([])
+              }}
+            />
+          )}
           <Toggle
             label={t.common.forgiveTypos}
             hint={t.common.forgiveTyposHint}

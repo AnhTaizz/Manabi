@@ -3,10 +3,11 @@ import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
-import { Button, ButtonLink } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Toggle'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useAsync } from '../../hooks/useAsync'
 import { loadModeStats, recordAnswer, recordModeStats } from '../../store/progress'
@@ -36,6 +37,7 @@ interface Falling {
 
 export default function Gravity() {
   const { id = '' } = useParams()
+  const exit = useExitStudy(id)
   const { set, loading } = useStudySet(id)
   const { settings } = useSettings()
   const { value: stats } = useAsync(() => loadModeStats(id), [id])
@@ -259,9 +261,9 @@ export default function Gravity() {
               )}
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <Button onClick={start}>{t.gravity.again}</Button>
-                <ButtonLink to={`/set/${id}`} variant="secondary">
+                <Button variant="secondary" onClick={exit}>
                   {t.common.backToSet}
-                </ButtonLink>
+                </Button>
               </div>
             </motion.div>
           )}

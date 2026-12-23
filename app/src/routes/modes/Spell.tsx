@@ -4,13 +4,14 @@ import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { ModeComplete } from '../../components/study/RoundSummary'
-import { Button, ButtonLink } from '../../components/ui/Button'
+import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound } from '../../components/ui/Icon'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useKeyboard } from '../../hooks/useKeyboard'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
@@ -23,6 +24,7 @@ type Phase = 'listening' | 'correct' | 'wrong'
 
 export default function Spell() {
   const { id = '' } = useParams()
+  const exit = useExitStudy(id)
   const { set, loading } = useStudySet(id)
   const { settings, update } = useSettings()
 
@@ -133,9 +135,9 @@ export default function Spell() {
                   <Button variant="secondary" onClick={() => restart(false)}>
                     {t.spell.startOver}
                   </Button>
-                  <ButtonLink to={`/set/${id}`} variant="ghost">
+                  <Button variant="ghost" onClick={exit}>
                     {t.common.backToSet}
-                  </ButtonLink>
+                  </Button>
                 </>
               }
             />
@@ -173,13 +175,13 @@ export default function Spell() {
                     {t.spell.replayHint}
                   </p>
                   {!ttsSupported() && (
-                    <p lang={lang} className="mt-4 text-xl font-semibold">
+                    <p lang={lang} className="mt-4 text-xl font-semibold wrap-anywhere">
                       {answer}
                     </p>
                   )}
                   <p
                     data-testid="spell-hint"
-                    className="mt-4 text-center text-sm text-[var(--oq-text-soft)]"
+                    className="mt-4 max-w-full text-center text-sm text-[var(--oq-text-soft)] wrap-anywhere"
                   >
                     {spellSide === 'term' ? current.definition : current.term}
                   </p>

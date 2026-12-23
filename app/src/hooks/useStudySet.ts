@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getSet } from '../store/sets'
 import { loadProgress } from '../store/progress'
+import { isComplete } from '../lib/complete'
 import type { Progress, StudySet, Term, TermId } from '../lib/types'
 
 export interface StudySetState {
@@ -11,14 +12,18 @@ export interface StudySetState {
   reloadSet: () => Promise<void>
 }
 
-/** Loads a set plus its per-term progress, the pair every mode starts from. */
+/**
+ * Loads a set plus its per-term progress, the pair every mode starts from.
+ * Cards with an empty side are left out: they made blank flashcards and blank
+ * answer choices. They stay in the set, whose page says how many there are.
+ */
 export function useStudySet(id: string): StudySetState {
-  const [set, setSet] = useState<StudySet | undefined>()
+  const [stored, setStored] = useState<StudySet | undefined>()
   const [progress, setProgress] = useState<Map<TermId, Progress>>(new Map())
   const [loading, setLoading] = useState(true)
 
   const reloadSet = useCallback(async () => {
-    setSet(await getSet(id))
+    setStored(await getSet(id))
   }, [id])
 
   const reloadProgress = useCallback(async () => {
@@ -32,7 +37,7 @@ export function useStudySet(id: string): StudySetState {
     setLoading(true)
     void Promise.all([getSet(id), loadProgress(id)]).then(([nextSet, nextProgress]) => {
       if (!alive) return
-      setSet(nextSet)
+      setStored(nextSet)
       setProgress(nextProgress)
       setLoading(false)
     })
@@ -40,6 +45,11 @@ export function useStudySet(id: string): StudySetState {
       alive = false
     }
   }, [id])
+
+  const set = useMemo(
+    () => stored && { ...stored, terms: stored.terms.filter(isComplete) },
+    [stored],
+  )
 
   return { set, progress, loading, reloadProgress, reloadSet }
 }

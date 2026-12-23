@@ -1,4 +1,5 @@
 import { db } from '../lib/db'
+import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import type { Progress, SetId, StudySet } from '../lib/types'
 import { listSets } from './sets'
@@ -6,6 +7,9 @@ import { listSets } from './sets'
 export interface SetActivity {
   set: StudySet
   mastered: number
+  learning: number
+  known: number
+  /** Cards with both sides, the ones that can be studied. */
   total: number
   /** When the set was last studied in any mode, or 0 if it never was. */
   lastStudied: number
@@ -30,10 +34,12 @@ export async function listActivity(): Promise<SetActivity[]> {
   for (const row of modeStats) seen(row.setId, row.lastPlayed)
 
   return sets.map((set) => {
-    const tally = tallyMastery(set.terms, bySet.get(set.id) ?? new Map())
+    const tally = tallyMastery(set.terms.filter(isComplete), bySet.get(set.id) ?? new Map())
     return {
       set,
       mastered: tally.mastered,
+      learning: tally.learning,
+      known: tally.known,
       total: tally.total,
       lastStudied: lastStudied.get(set.id) ?? 0,
     }

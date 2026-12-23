@@ -53,6 +53,27 @@ describe('EditSet', () => {
     expect(screen.getByText('kiên cường')).toBeInTheDocument()
   })
 
+  it('says how many pasted cards miss a side, on the button too', async () => {
+    const user = userEvent.setup()
+    open('/create?import=1')
+    await paste(user, 'a|1\n|2\nc|3\nd|4\ne|5')
+    await user.click(screen.getByRole('button', { name: 'Dùng dấu |' }))
+    expect(screen.getByText(/^1 thẻ thiếu một mặt/)).toBeInTheDocument()
+    expect(screen.getByText('Thiếu thuật ngữ')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nhập 5 thẻ (1 thẻ thiếu)' })).toBeInTheDocument()
+  })
+
+  it('turns a table copied from a chat assistant into cards on request', async () => {
+    const user = userEvent.setup()
+    open('/create?import=1')
+    await paste(user, 'Bảng đây:\n| Từ | Nghĩa |\n|---|---|\n| 学校 | Trường học |\n| 先生 | Giáo viên |')
+    await user.click(screen.getByRole('button', { name: 'Chuyển thành thẻ' }))
+    expect(screen.getByLabelText('Dữ liệu cần nhập')).toHaveValue(
+      '学校\tTrường học\n先生\tGiáo viên',
+    )
+    expect(screen.getByRole('button', { name: 'Nhập 2 thẻ' })).toBeInTheDocument()
+  })
+
   it('brings back unsaved work after leaving, and drops it on request', async () => {
     const user = userEvent.setup()
     const first = open('/create')

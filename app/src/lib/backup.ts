@@ -1,6 +1,7 @@
 import { t } from '../i18n/vi'
 import { db } from './db'
 import { newId } from './id'
+import { clearPlaces } from './place'
 import type { Folder, ModeStats, Progress, StudySet, Term } from './types'
 import type { SetExport } from './exportSet'
 
@@ -125,4 +126,5 @@ export async function wipeLibrary(): Promise<void> {
       db.modeStats.clear(),
     ])
   })
+  clearPlaces()
 }

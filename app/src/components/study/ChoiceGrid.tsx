@@ -66,7 +66,7 @@ export function ChoiceGrid({ choices, side, state, lang, disabled, onPick }: Cho
                 i + 1
               )}
             </span>
-            <span lang={lang} className="text-base leading-snug sm:text-[15px]">
+            <span lang={lang} className="min-w-0 text-base leading-snug wrap-anywhere sm:text-[15px]">
               {side === 'term' ? choice.term : choice.definition}
             </span>
           </motion.button>

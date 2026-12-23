@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { FROM_SET } from '../hooks/useExitStudy'
 import { t } from '../i18n/vi'
 import type { StudyMode } from '../lib/types'
 import {
@@ -45,6 +46,7 @@ export function ModeTiles({ setId }: { setId: string }) {
             <Link
               key={mode}
               to={`/set/${setId}/${mode}`}
+              state={FROM_SET}
               className={`${TILE} px-4 py-3 md:flex-col md:items-start md:p-4`}
             >
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-soft text-indigo-ink">
@@ -68,6 +70,7 @@ export function ModeTiles({ setId }: { setId: string }) {
             <Link
               key={mode}
               to={`/set/${setId}/${mode}`}
+              state={FROM_SET}
               title={t.modes[mode].blurb}
               className={`${TILE} touch-target px-4 py-2 text-sm font-semibold`}
             >

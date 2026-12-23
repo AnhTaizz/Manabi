@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { useExitStudy } from '../../hooks/useExitStudy'
 import { t } from '../../i18n/vi'
 import { IconButton } from '../ui/Button'
 import { IconClose, IconFullscreen, IconSettings } from '../ui/Icon'
@@ -33,7 +34,7 @@ export function ModeChrome({
   onExit,
   children,
 }: ModeChromeProps) {
-  const navigate = useNavigate()
+  const exit = useExitStudy(setId)
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col bg-[var(--oq-bg)]">
@@ -61,7 +62,7 @@ export function ModeChrome({
             </IconButton>
             <IconButton
               label={t.study.exit}
-              onClick={onExit ?? (() => navigate(`/set/${setId}`))}
+              onClick={onExit ?? exit}
             >
               <IconClose />
             </IconButton>

@@ -84,6 +84,8 @@ export interface MasteryTally {
   total: number
   mastered: number
   learning: number
+  /** Marked "Đã nhớ" on a flashcard. A self-report, so it does not count as mastered. */
+  known: number
   remaining: number
   percent: number
 }
@@ -94,8 +96,11 @@ export function tallyMastery(
 ): MasteryTally {
   let mastered = 0
   let learning = 0
+  let known = 0
   for (const term of terms) {
-    const status = progressById.get(term.id)?.status ?? 'new'
+    const progress = progressById.get(term.id)
+    const status = progress?.status ?? 'new'
+    if (progress?.known) known++
     if (status === 'mastered') mastered++
     else if (status === 'learning') learning++
   }
@@ -104,6 +109,7 @@ export function tallyMastery(
     total,
     mastered,
     learning,
+    known,
     remaining: total - mastered,
     percent: total === 0 ? 0 : Math.round((mastered / total) * 100),
   }

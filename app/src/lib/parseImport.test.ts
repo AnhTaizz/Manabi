@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseImport, toImportText } from './parseImport'
+import { parseImport, tidyPaste, toImportText } from './parseImport'
 
 describe('parseImport', () => {
   it('parses tab-separated rows by default', () => {
@@ -43,5 +43,49 @@ describe('parseImport', () => {
   it('round-trips through toImportText', () => {
     const terms = parseImport('cat\tfeline\ndog\tcanine')
     expect(parseImport(toImportText(terms)).map((t) => t.term)).toEqual(['cat', 'dog'])
+  })
+})
+
+describe('tidyPaste', () => {
+  const pairs = (text: string) =>
+    parseImport(tidyPaste(text) ?? 'nothing').map((t) => [t.term, t.definition])
+
+  it('reads a Markdown table without its header, rule or surrounding sentences', () => {
+    expect(
+      pairs(
+        'Đây là bảng từ vựng:\n\n| Từ | Nghĩa |\n|---|:---|\n| **学校** | Trường học |\n| 先生 | Giáo viên |\n\nChúc bạn học tốt!',
+      ),
+    ).toEqual([
+      ['学校', 'Trường học'],
+      ['先生', 'Giáo viên'],
+    ])
+  })
+
+  it('drops a number column and keeps the extra ones in the definition', () => {
+    expect(
+      pairs('| STT | Từ | Đọc | Nghĩa |\n| --- | --- | --- | --- |\n| 1 | 学校 | がっこう | Trường học |'),
+    ).toEqual([['学校', 'がっこう · Trường học']])
+  })
+
+  it('reads numbered and bulleted lists, hyphenated words included', () => {
+    expect(
+      pairs('Danh sách của bạn:\n1. **well-known** - nổi tiếng\n2. **thorough** - kỹ lưỡng'),
+    ).toEqual([
+      ['well-known', 'nổi tiếng'],
+      ['thorough', 'kỹ lưỡng'],
+    ])
+    expect(pairs('- 学校 (がっこう): Trường học\n- 先生: Giáo viên')).toEqual([
+      ['学校 (がっこう)', 'Trường học'],
+      ['先生', 'Giáo viên'],
+    ])
+  })
+
+  it('has nothing to offer for an ordinary paste or its own output', () => {
+    expect(tidyPaste('')).toBeNull()
+    expect(tidyPaste('学校\tTrường học\n先生\tGiáo viên')).toBeNull()
+    expect(tidyPaste('resilient - kiên cường\nthorough - kỹ lưỡng')).toBeNull()
+    expect(tidyPaste('a|b\nc|d')).toBeNull()
+    const tidied = tidyPaste('1. a: b\n2. c: d')!
+    expect(tidyPaste(tidied)).toBeNull()
   })
 })

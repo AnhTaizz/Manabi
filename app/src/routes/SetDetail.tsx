@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { ModeTiles } from '../components/ModeTiles'
-import { Button, IconButton } from '../components/ui/Button'
+import { Button, ButtonLink, IconButton } from '../components/ui/Button'
 import { Menu } from '../components/ui/Menu'
 import { Modal } from '../components/ui/Modal'
 import { ShareModal } from '../components/ShareModal'
@@ -20,6 +20,7 @@ import NotFound from './NotFound'
 import { useAsync } from '../hooks/useAsync'
 import { deleteSet, duplicateSet, getSet, listFolders, moveSetToFolder, toggleStar } from '../store/sets'
 import { loadProgress, resetProgress } from '../store/progress'
+import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import { download, slugify, toCsv, toExport } from '../lib/exportSet'
 import { t } from '../i18n/vi'
@@ -40,7 +41,7 @@ export default function SetDetail() {
   const { value: folders = [] } = useAsync(listFolders, [])
 
   const mastery = useMemo(
-    () => tallyMastery(set?.terms ?? [], progress ?? new Map()),
+    () => tallyMastery(set?.terms.filter(isComplete) ?? [], progress ?? new Map()),
     [set, progress],
   )
 
@@ -53,19 +54,43 @@ export default function SetDetail() {
   if (!set) return <NotFound />
 
   const starredCount = set.terms.filter((t) => t.starred).length
+  const incomplete = set.terms.length - mastery.total
+  const started = mastery.mastered + mastery.learning + mastery.known > 0
 
   return (
     <Page width="max-w-[1100px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{set.title}</h1>
+          <h1 className="text-2xl font-bold leading-tight wrap-anywhere sm:text-3xl">{set.title}</h1>
           {set.description && (
             <p className="mt-2 max-w-2xl text-sm text-[var(--oq-text-soft)]">{set.description}</p>
           )}
-          <p className="mt-3 text-xs font-semibold text-[var(--oq-text-faint)]">
-            {t.common.cards(set.terms.length)}
-            {starredCount > 0 && ` · ${t.set.starredCount(starredCount)}`}
-          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-[var(--oq-text-faint)]">
+            <p>
+              {t.common.cards(set.terms.length)}
+              {starredCount > 0 && ` · ${t.set.starredCount(starredCount)}`}
+            </p>
+            {folders.length > 0 && (
+              <label className="flex max-w-full items-center text-[var(--oq-text-soft)]">
+                {t.set.folder}
+                <select
+                  value={set.folderId ?? ''}
+                  onChange={async (e) => {
+                    await moveSetToFolder(set.id, e.target.value || undefined)
+                    refresh()
+                  }}
+                  className="ml-2 min-h-10 min-w-0 max-w-56 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2 py-1 text-base font-semibold text-[var(--oq-text)] pointer-fine:min-h-0 pointer-fine:text-xs"
+                >
+                  <option value="">{t.set.noFolder}</option>
+                  {folders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <IconButton label={t.set.edit} onClick={() => navigate(`/set/${set.id}/edit`)}>
@@ -117,13 +142,35 @@ export default function SetDetail() {
         </div>
       </div>
 
-      {mastery.total > 0 && mastery.percent > 0 && (
+      {incomplete > 0 && (
+        <div
+          role="status"
+          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink"
+        >
+          <span className="min-w-0 flex-1 basis-60">{t.set.incomplete(incomplete)}</span>
+          <ButtonLink to={`/set/${set.id}/edit`} variant="secondary" size="sm">
+            {t.set.fillIn}
+          </ButtonLink>
+        </div>
+      )}
+
+      {mastery.total > 0 && started && (
         <div className="mt-6 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4">
-          <div className="flex items-center justify-between text-sm font-semibold">
-            <span>{t.set.mastered(mastery.mastered)}</span>
-            <span className="text-[var(--oq-text-faint)]">{t.set.remaining(mastery.remaining)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm font-semibold">
+            <span>{t.home.masteredOf(mastery.mastered, mastery.total)}</span>
+            <span className="text-[var(--oq-text-soft)]">
+              {[
+                mastery.learning > 0 && t.common.learningN(mastery.learning),
+                mastery.known > 0 && mastery.remaining > 0 && t.common.knownN(mastery.known),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           </div>
           <ProgressBar className="mt-2.5" value={mastery.percent} color="var(--color-mint)" />
+          {mastery.remaining > 0 && (
+            <p className="mt-2.5 text-[13px] text-[var(--oq-text-soft)]">{t.set.masteredMeans}</p>
+          )}
         </div>
       )}
 
@@ -154,13 +201,15 @@ export default function SetDetail() {
               className="grid grid-cols-[1fr_auto] items-center gap-4 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_auto]"
             >
               <span lang={set.termLang} className="min-w-0 break-words text-[17px] font-semibold">
-                {term.term}
+                {term.term || <span className="text-lemon-ink">{t.import.noTerm}</span>}
               </span>
               <span
                 lang={set.defLang}
                 className="col-span-2 min-w-0 break-words border-l-0 text-[15px] text-[var(--oq-text-soft)] sm:col-span-1 sm:border-l sm:border-[var(--oq-line)] sm:pl-5"
               >
-                {term.definition}
+                {term.definition || (
+                  <span className="font-semibold text-lemon-ink">{t.import.noDefinition}</span>
+                )}
               </span>
               <span className="flex items-center gap-1 justify-self-end">
                 <IconButton
@@ -186,27 +235,6 @@ export default function SetDetail() {
           ))}
         </ul>
       </section>
-
-      {folders.length > 0 && (
-        <label className="mt-8 block text-[13px] font-semibold text-[var(--oq-text-soft)]">
-          {t.set.folder}
-          <select
-            value={set.folderId ?? ''}
-            onChange={async (e) => {
-              await moveSetToFolder(set.id, e.target.value || undefined)
-              refresh()
-            }}
-            className="ml-2 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2 py-1 text-base font-semibold text-[var(--oq-text)] pointer-fine:text-xs"
-          >
-            <option value="">{t.set.noFolder}</option>
-            {folders.map((folder) => (
-              <option key={folder.id} value={folder.id}>
-                {folder.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
 
       <ShareModal set={set} open={shareOpen} onClose={() => setShareOpen(false)} />
 

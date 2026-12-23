@@ -264,6 +264,42 @@ await check('keyboard: a dialog takes focus, keeps it and gives it back', async 
   if (back !== 'Tùy chọn') throw new Error(`focus went to ${back}`)
 })
 
+await check('a test in progress survives the back button and a reload', async () => {
+  await p.goto(setUrl, { waitUntil: 'networkidle' })
+  await p.getByRole('link', { name: /Kiểm tra/ }).click()
+  for (const type of ['Trắc nghiệm', 'Đúng hoặc sai', 'Nối cặp']) {
+    const toggle = p.getByRole('switch', { name: type })
+    if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
+  }
+  await p.getByRole('button', { name: 'Bắt đầu làm bài' }).click()
+  const first = p.getByLabel('Câu trả lời cho câu 1', { exact: true })
+  await first.waitFor({ timeout: 5000 })
+  const top = await p.evaluate(() => window.scrollY)
+  if (top !== 0) throw new Error(`test opened scrolled to ${top}`)
+  await first.fill('giữ lại')
+  await p.goBack()
+  await p.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 5000 })
+  await p.getByRole('link', { name: /Kiểm tra/ }).click()
+  await first.waitFor({ timeout: 5000 })
+  if ((await first.inputValue()) !== 'giữ lại') throw new Error('lost after going back')
+  await p.reload({ waitUntil: 'networkidle' })
+  await first.waitFor({ timeout: 5000 })
+  if ((await first.inputValue()) !== 'giữ lại') throw new Error('lost after a reload')
+  await p.getByRole('button', { name: 'Thoát' }).click()
+  await p.getByRole('button', { name: 'Bỏ bài' }).click()
+  await p.waitForURL(setUrl, { timeout: 5000 })
+})
+
+await check('back after leaving a mode does not reopen it', async () => {
+  await p.goto(`${BASE}/library`, { waitUntil: 'networkidle' })
+  await p.getByRole('link', { name: /Cell Biology/ }).first().click()
+  await p.getByRole('link', { name: /Thẻ ghi nhớ/ }).click()
+  await p.getByRole('button', { name: 'Thoát' }).click()
+  await p.getByRole('heading', { name: 'Cell Biology' }).waitFor({ timeout: 5000 })
+  await p.goBack()
+  await p.getByRole('heading', { name: 'Thư viện' }).waitFor({ timeout: 5000 })
+})
+
 await check('unsaved cards survive leaving the editor', async () => {
   await p.goto(`${BASE}/create`, { waitUntil: 'networkidle' })
   await p.getByLabel('Tên bộ thẻ').fill('Bản nháp')

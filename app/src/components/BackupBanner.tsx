@@ -44,7 +44,7 @@ export function BackupBanner() {
       aria-label={t.backup.region}
     >
       <div className="flex flex-wrap items-center gap-4 rounded-xl border border-lemon bg-lemon-soft px-5 py-4">
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 basis-60">
           <span className="block text-sm font-bold text-lemon-ink">
             {t.backup.title}
           </span>

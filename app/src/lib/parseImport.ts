@@ -106,6 +106,58 @@ export function suggestSeparator(terms: readonly Term[]): SeparatorSuggestion | 
   return found ? { name: found.name, options: found.options } : null
 }
 
+const FENCE = /^```/
+const LIST_MARK = /^(?:\d+[.)]|[-*•–+])\s+/
+const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/
+
+/** Emphasis marks around words. Single asterisks are left alone, they can be content. */
+const plain = (text: string) => text.replace(/\*\*|__|`/g, '').trim()
+
+function tableRows(lines: string[]): string[] {
+  const rows: string[][] = []
+  lines.forEach((line, i) => {
+    // The line above the rule is the header, everything after it is data.
+    if (!line.includes('|') || TABLE_RULE.test(line) || TABLE_RULE.test(lines[i + 1] ?? '')) return
+    rows.push(line.replace(/^\||\|$/g, '').split('|').map(plain))
+  })
+  const numbered = rows.length > 0 && rows.every((row) => row.length > 2 && /^\d+[.)]?$/.test(row[0]))
+  return rows.map((row) => {
+    const [term = '', ...rest] = numbered ? row.slice(1) : row
+    return `${term}\t${rest.filter(Boolean).join(' · ')}`
+  })
+}
+
+/**
+ * Rewrites what a chat assistant tends to answer with, a Markdown table or a
+ * numbered or bulleted list with a sentence around it, as tab-separated rows.
+ * Null when the text is neither, so it is never offered for a plain paste.
+ */
+export function tidyPaste(text: string): string | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !FENCE.test(line))
+
+  if (lines.some((line) => line.includes('|') && TABLE_RULE.test(line))) {
+    const rows = tableRows(lines)
+    return rows.length > 0 ? rows.join('\n') : null
+  }
+
+  const items = lines.filter((line) => LIST_MARK.test(line) || line.startsWith('**'))
+  if (items.length < 2 || items.length * 2 < lines.length) return null
+  const rows = items.map((line) => plain(line.replace(LIST_MARK, '')))
+  const split = CANDIDATES.find(
+    ({ text: mark }) => rows.filter((row) => row.indexOf(mark) > 0).length >= rows.length * 0.8,
+  )?.text
+  if (!split) return null
+  return rows
+    .map((row) => {
+      const at = row.indexOf(split)
+      return at > 0 ? `${row.slice(0, at).trim()}\t${row.slice(at + split.length).trim()}` : row
+    })
+    .join('\n')
+}
+
 /** Kana or kanji in most terms. Lets the editor pick a Japanese voice by itself. */
 export function looksJapanese(terms: readonly Term[]): boolean {
   const hits = terms.filter((term) => /[\u3040-\u30ff\u4e00-\u9fff]/.test(term.term)).length

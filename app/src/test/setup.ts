@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
+import { beforeEach } from 'vitest'
+
+// Drafts, unfinished tests and places in a deck live here; like the database,
+// they must not carry over from one test to the next.
+beforeEach(() => {
+  sessionStorage.clear()
+  localStorage.clear()
+})
 
 // jsdom has no speech synthesis; every mode must degrade rather than throw.
 if (!('speechSynthesis' in window)) {
