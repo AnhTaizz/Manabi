@@ -1,53 +1,57 @@
-# StudyKit · Bản khởi đầu
+# Manabi
 
-Mục tiêu đầu tiên là học từ vựng và ôn thi cá nhân. ZIP này chứa mã nguồn chạy được của OpenQuiz cùng công cụ kiểm tra, dữ liệu mẫu và nhiệm vụ đầu tiên cho Claude Code. Giao diện gốc vẫn mang tên **OpenQuiz** và dùng tiếng Anh.
+**学び, sự học.** Ứng dụng học tập cá nhân chạy ngay trên máy: flashcard, từ vựng tiếng Anh và tiếng Nhật, ôn thi trắc nghiệm. Không cần tài khoản, dữ liệu học nằm trong trình duyệt của bạn.
 
-## Bắt đầu trên Windows
+Manabi phát triển từ mã nguồn [OpenQuiz](https://github.com/ndunl075/OpenQuiz) (giấy phép MIT). Hiện giao diện vẫn mang tên OpenQuiz và dùng tiếng Anh. Việc đổi nhận diện và Việt hóa thuộc mốc MNB-002.
 
-1. Giải nén ZIP vào thư mục cha, ví dụ E:\Projects\AI. Mở đúng thư mục StudyKit có CLAUDE.md trong VS Code. Đây là gốc repo. Không cần clone thêm OpenQuiz.
-2. Dùng Node.js 24 kèm npm, Git và Claude Code. Lần cài thư viện đầu tiên cần Internet. Mở Claude Code ở gốc repo và gửi nguyên dòng sau.
+## Mở ứng dụng trên Windows
 
-> Đọc CLAUDE.md và thực hiện đầy đủ prompts/SK-002.md trong repo này. Tự chạy kiểm tra, cập nhật STATUS.md rồi báo kết quả bằng tiếng Việt. Dừng sau SK-002.
+Cần Node.js 24 kèm npm (nên dùng 24.15 trở lên). Lần đầu cần Internet để cài thư viện.
 
-3. Gửi kết quả Claude Code trả về cho ChatGPT để soạn prompt tiếp theo. Chỉ cần gửi nội dung trả lời và STATUS.md nếu có thay đổi đáng chú ý.
+1. Nhấp đúp START-WINDOWS.cmd khi cổng 5173 đang trống.
+2. Trình duyệt mở tại http://127.0.0.1:5173.
+3. Dừng bằng Ctrl+C trong cửa sổ lệnh, hoặc đóng cửa sổ đó.
 
-## Muốn học thử ngay
+## Học thử với bộ thẻ mẫu
 
-Nhấp đúp START-WINDOWS.cmd khi cổng 5173 đang trống. Đợi trình duyệt mở tại http://127.0.0.1:5173. Dừng bằng Ctrl+C trong cửa sổ lệnh. Nếu Claude đã khởi động máy chủ này, mở luôn địa chỉ trên.
+Chọn **Try OpenQuiz → Create a set**, đặt tên bộ rồi chọn **Import**. Dán toàn bộ nội dung samples/japanese.tsv hoặc samples/english.tsv, giữ nguyên tab và xuống dòng. Chọn **Import 8 terms → Create set → Flashcards**.
 
-Chọn **Try OpenQuiz → Create a set**. Đặt tên bộ, chọn **Import**, dán toàn bộ nội dung samples/japanese.tsv hoặc samples/english.tsv từ trình soạn thảo. Giữ cách tách bằng tab và xuống dòng. Chọn **Import 8 terms → Create set → Flashcards**. Chế độ Test sinh phương án từ các thẻ khác trong bộ.
+Đề trắc nghiệm A–D chưa nhập được. samples/exam.json là dữ liệu nghiệm thu cho MNB-003 và MNB-004, không phải bản sao lưu.
 
-**Đề A–D gốc chưa nhập được.** samples/exam.json là dữ liệu nghiệm thu cho SK-004, không phải bản sao lưu của OpenQuiz.
+Dữ liệu học gắn với profile trình duyệt và địa chỉ đang dùng, nên hãy mở cùng một trình duyệt và địa chỉ mỗi lần. Sao lưu trong Settings trước khi xóa dữ liệu trình duyệt. Git không chứa tiến độ học.
 
-Dữ liệu học ở trình duyệt và địa chỉ đang dùng. Dùng cùng một profile và địa chỉ mỗi lần. Sao lưu trong Settings trước khi xóa dữ liệu trình duyệt. ZIP và Git không chứa tiến độ học cá nhân.
+## Phát triển và kiểm thử
 
-## Chạy thủ công với PowerShell 5.1
-
-Từ thư mục gốc, chạy lần lượt. Dừng lại khi có lỗi.
+Chạy với PowerShell 5.1 từ thư mục gốc.
 
 ```powershell
-node tools/verify.mjs
 Set-Location app
 npm.cmd ci --legacy-peer-deps --no-audit --no-fund
-npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort --open
-```
-
-Kiểm thử từ thư mục app sau khi cài thư viện.
-
-```powershell
 npm.cmd run lint
-npm.cmd test
+npm.cmd test -- --maxWorkers=4
 npm.cmd run build
 npx.cmd playwright install chromium
 Set-Location ..
-node tools/browser.mjs journey mobile persistence
+node tools/browser.mjs journey mobile persistence modes flows share
 node tools/sample-browser.mjs
 ```
 
-Trình chạy dùng bản dist mới build, lắng nghe tạm tại 127.0.0.1:4173 và tắt khi xong. Có thể chọn thêm modes, flows, share. Bài kiểm tra riêng sample-browser.mjs dùng cổng 4898 và kiểm tra hai bộ TSV sau khi tải lại. Xem STATUS.md để biết tiến độ.
+- `--maxWorkers=4` tránh một ca kiểm thử theo thời gian thực bị quá giờ khi máy thiếu RAM hoặc CPU.
+- Không tải được Chromium thì dùng Chrome có sẵn, đặt biến trước khi chạy hai lệnh cuối: `$env:CHROMIUM_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'`.
+- Kiểm thử trình duyệt dùng bản dist mới build, cổng 4173 và 4898, cùng profile tạm.
 
-## Nguồn gốc và phạm vi
+## Tài liệu
 
-- [OpenQuiz tại commit 483bd78](https://github.com/ndunl075/OpenQuiz/tree/483bd789c2f27e9b457bd493d51125676b90b657) ở app/. Giữ thông báo bản quyền và giấy phép MIT tại app/LICENSE. Đã lấy 124 file gốc theo lịch sử commit và đối chiếu Git blob. Không kèm lịch sử .git, bản build hoặc node_modules. Các workflow trong app/.github không nằm ở gốc repo StudyKit.
-- upstream.json ghi mốc để so sánh trước khi phát triển. Khi đã sửa ứng dụng, khác biệt là bình thường. Dùng node tools/verify.mjs --samples-only để chỉ kiểm tra dữ liệu mẫu.
-- Chưa tích hợp mã của MK-QuizFlow hay QuizHub. Chưa tạo remote GitHub. Tệp dự án cá nhân đặt trong private/ sẽ được Git bỏ qua.
+| File | Nội dung |
+|---|---|
+| [STATUS.md](STATUS.md) | Trạng thái và kết quả kiểm thử gần nhất |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Các mốc MNB-001 đến MNB-007 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Cấu trúc repo và đường đi dữ liệu |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Quyết định đã chốt và lý do |
+| [prompts/](prompts/) | Đề bài từng mốc, SK-002 giữ lại để truy vết |
+
+## Nguồn gốc và giấy phép
+
+- app/ bắt đầu từ [OpenQuiz tại commit 483bd78](https://github.com/ndunl075/OpenQuiz/tree/483bd789c2f27e9b457bd493d51125676b90b657), gồm 124 file. Giữ thông báo bản quyền và giấy phép MIT tại [app/LICENSE](app/LICENSE).
+- upstream.json lưu hash của bản gốc. Commit khởi tạo khớp cả 124 file. Từ đó về sau, `node tools/verify.mjs` báo khác biệt ở những file đã phát triển tiếp là bình thường. Dùng `node tools/verify.mjs --samples-only` để chỉ kiểm tra dữ liệu mẫu.
+- Các workflow trong app/.github không nằm ở gốc repo nên GitHub không chạy chúng.
