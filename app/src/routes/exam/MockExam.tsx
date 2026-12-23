@@ -41,6 +41,7 @@ export default function MockExam() {
   const [checkedExisting, setCheckedExisting] = useState(false)
   const [conflictRemote, setConflictRemote] = useState<ExamSession | null>(null)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const autoSubmittedRef = useRef(false)
@@ -146,6 +147,7 @@ export default function MockExam() {
       return
     }
     autoSubmittedRef.current = false
+    setNowMs(Date.now())
     const created = await createExamSession({
       bank,
       mode: 'exam',
@@ -473,10 +475,7 @@ export default function MockExam() {
                     variant="ghost"
                     size="sm"
                     className="w-full"
-                    onClick={async () => {
-                      await abandonExamSession(session.id)
-                      setSession(null)
-                    }}
+                    onClick={() => setConfirmAbandon(true)}
                   >
                     Hủy bài thi này
                   </Button>
@@ -507,6 +506,32 @@ export default function MockExam() {
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
           {t.exam.submitConfirmBody(unansweredCount)}
+        </p>
+      </Modal>
+      <Modal
+        open={confirmAbandon}
+        onClose={() => setConfirmAbandon(false)}
+        title="Hủy bài thi đang làm?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmAbandon(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (session) await abandonExamSession(session.id)
+                setConfirmAbandon(false)
+                setSession(null)
+              }}
+            >
+              Hủy bài thi
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          Toàn bộ câu trả lời trong phiên thi này sẽ bị xóa và không lưu kết quả.
         </p>
       </Modal>
     </ModeChrome>

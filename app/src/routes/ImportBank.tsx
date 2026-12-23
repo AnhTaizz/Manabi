@@ -59,6 +59,8 @@ export default function ImportBank() {
   const loadFile = async (file: File | undefined) => {
     if (!file) return
     setFileName(file.name)
+    setTitleOverride('')
+    setSubjectOverride('')
     const text = await file.text()
     setRawText(text)
     if (file.name.toLowerCase().endsWith('.json')) setFormat('json')
@@ -406,13 +408,13 @@ export default function ImportBank() {
                         <span className="font-bold">
                           Câu {q.originalIndex} · <code>{q.id}</code> · {q.type}
                         </span>
-                        <span>
-                          {q.chapter && `${q.chapter} · `}
+                        <span className="flex flex-wrap items-center gap-2">
+                          {q.chapter && <span>{q.chapter}</span>}
                           {q.correctOptionIds.length === 0 && (
                             <span className="font-semibold text-lemon-ink">Chưa có đáp án</span>
                           )}
                           {q.lockOptionOrder && (
-                            <span className="ml-2 font-semibold text-indigo-ink">
+                            <span className="font-semibold text-indigo-ink">
                               Khóa thứ tự phương án
                             </span>
                           )}

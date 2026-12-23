@@ -240,7 +240,8 @@ export default function Library() {
           ) : (
             <ul className="space-y-3">
               {folders.map((folder) => {
-                const owned = activity.filter((a) => a.set.folderId === folder.id)
+                const ownedSets = activity.filter((a) => a.set.folderId === folder.id)
+                const ownedBanks = banks.filter((b) => b.folderId === folder.id)
                 return (
                   <li
                     key={folder.id}
@@ -255,7 +256,8 @@ export default function Library() {
                       <span className="min-w-0">
                         <span className="block truncate font-bold">{folder.name}</span>
                         <span className="block text-xs text-[var(--oq-text-faint)]">
-                          {t.common.sets(owned.length)}
+                          {t.common.sets(ownedSets.length)}
+                          {ownedBanks.length > 0 && ` · ${ownedBanks.length} ngân hàng đề`}
                         </span>
                       </span>
                     </Link>

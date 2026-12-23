@@ -47,7 +47,11 @@ export default function ExamResult() {
         </h1>
         <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
           Tỷ lệ đúng: <strong>{attempt.accuracyPercent}%</strong> · Thời gian:{' '}
-          <strong>{formatMs(attempt.durationMs)}</strong>
+          <strong>
+            {attempt.durationMs < 60_000
+              ? `${(attempt.durationMs / 1000).toFixed(1).replace('.', ',')} giây`
+              : formatMs(attempt.durationMs)}
+          </strong>
         </p>
 
         <div className="mt-5 grid grid-cols-3 gap-3 text-center">

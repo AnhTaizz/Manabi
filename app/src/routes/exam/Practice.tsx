@@ -4,6 +4,7 @@ import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Modal } from '../../components/ui/Modal'
 import { Toggle } from '../../components/ui/Toggle'
 import { IconCheck, IconClose } from '../../components/ui/Icon'
 import NotFound from '../NotFound'
@@ -36,6 +37,7 @@ export default function Practice() {
   const [session, setSession] = useState<ExamSession | null>(null)
   const [checkedExisting, setCheckedExisting] = useState(() => Boolean(retryIds?.length))
   const [conflictRemote, setConflictRemote] = useState<ExamSession | null>(null)
+  const [confirmAbandon, setConfirmAbandon] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   // Setup state
@@ -230,10 +232,7 @@ export default function Practice() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={async () => {
-              await abandonExamSession(session.id)
-              setSession(null)
-            }}
+            onClick={() => setConfirmAbandon(true)}
           >
             Làm phiên mới
           </Button>
@@ -473,6 +472,32 @@ export default function Practice() {
           )
         )}
       </div>
+      <Modal
+        open={confirmAbandon}
+        onClose={() => setConfirmAbandon(false)}
+        title="Bắt đầu phiên luyện tập mới?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmAbandon(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (session) await abandonExamSession(session.id)
+                setConfirmAbandon(false)
+                setSession(null)
+              }}
+            >
+              Bỏ phiên hiện tại
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          Các câu trả lời trong phiên luyện tập đang làm dở sẽ bị xóa.
+        </p>
+      </Modal>
     </ModeChrome>
   )
 }

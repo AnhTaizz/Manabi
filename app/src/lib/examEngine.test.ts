@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import examJsonRaw from '../../../samples/exam.json?raw'
 import {
   formatScore10,
   getWrongQuestionIds,
@@ -10,8 +9,20 @@ import {
 import { parseQuestionBankInput } from './questionImport'
 import type { Question } from './questionSchema'
 
+const EXAM_JSON = JSON.stringify({
+  version: 1,
+  id: 'practice-01',
+  title: 'Ôn nhanh kiến thức CNTT',
+  questions: [
+    { id: 'q1', prompt: 'Trong Pentaho Data Integration, công cụ dòng lệnh nào chạy Job?', options: ['Spoon', 'Kitchen', 'Pan', 'Carte'], answer: 1, explanation: 'Kitchen chạy Job. Pan chạy Transformation.' },
+    { id: 'q2', prompt: 'Trong SQL, mệnh đề nào lọc nhóm sau khi đã tổng hợp?', options: ['WHERE', 'ORDER BY', 'HAVING', 'FROM'], answer: 2, explanation: 'HAVING lọc nhóm sau khi tổng hợp.' },
+    { id: 'q3', prompt: 'Lệnh Git nào cho biết các tệp đã thay đổi?', options: ['git status', 'git init', 'git clone', 'git branch'], answer: 0, explanation: 'git status liệt kê thay đổi.' },
+    { id: 'q4', prompt: 'Kiểu dữ liệu Python nào lưu các cặp khóa và giá trị?', options: ['list', 'tuple', 'set', 'dict'], answer: 3, explanation: 'dict ánh xạ khóa tới giá trị.' },
+  ],
+})
+
 const examQuestions = (): Question[] => {
-  const rep = parseQuestionBankInput(examJsonRaw)
+  const rep = parseQuestionBankInput(EXAM_JSON)
   return rep.questions.map((q) => ({ ...q, bankId: 'practice-01' }))
 }
 
