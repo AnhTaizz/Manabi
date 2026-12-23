@@ -99,6 +99,8 @@ export interface ExamSession {
   questions: ExamQuestionSnapshot[]
   /** questionId -> selected option IDs */
   answers: Record<QuestionId, OptionId[]>
+  /** Per-question epoch ms when the learner last selected an answer (for strict deadline enforcement). */
+  answerTimestamps?: Record<QuestionId, number>
   /** In Practice mode, questions whose answer has been confirmed/checked. */
   checkedIds: QuestionId[]
   flaggedIds: QuestionId[]

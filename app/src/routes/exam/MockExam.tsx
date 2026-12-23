@@ -44,7 +44,9 @@ export default function MockExam() {
   const [checkedExisting, setCheckedExisting] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [confirmAbandon, setConfirmAbandon] = useState(false)
+  const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false)
   const [pendingActive, setPendingActive] = useState<ExamSession | null>(null)
+  const palettePushedRef = useRef(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -169,10 +171,12 @@ export default function MockExam() {
     }
     // Check immediately in case the session was reopened after the deadline.
     tick()
+    const exactTimeout = window.setTimeout(tick, Math.max(0, deadline - Date.now()))
     const timer = window.setInterval(tick, 500)
     const onVis = () => tick()
     document.addEventListener('visibilitychange', onVis)
     return () => {
+      window.clearTimeout(exactTimeout)
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVis)
     }
@@ -252,6 +256,29 @@ export default function MockExam() {
     }
   }
 
+  // Close mobile question sheet on browser Back before leaving the exam.
+  useEffect(() => {
+    if (!mobilePaletteOpen) return
+    window.history.pushState({ manabiPalette: true }, '')
+    palettePushedRef.current = true
+    const onPop = () => {
+      palettePushedRef.current = false
+      setMobilePaletteOpen(false)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+    }
+  }, [mobilePaletteOpen])
+
+  const closeMobilePalette = useCallback(() => {
+    setMobilePaletteOpen(false)
+    if (palettePushedRef.current) {
+      palettePushedRef.current = false
+      window.history.back()
+    }
+  }, [])
+
   if (loading || !checkedExisting) return <ModeLoading />
   if (!bank) return <NotFound />
 
@@ -270,11 +297,12 @@ export default function MockExam() {
     remainingMs > 0 &&
     remainingMs <= Math.min(5 * 60_000, session.durationMinutes * 60_000 * 0.2)
 
-  const jumpToQuestion = (idx: number) => {
+  const jumpToQuestion = (idx: number, fromMobileSheet = false) => {
     const cur = latestRef.current
     if (!cur || locked) return
     persist({ ...cur, currentIndex: idx })
-    questionTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (fromMobileSheet) closeMobilePalette()
+    questionTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -501,25 +529,35 @@ export default function MockExam() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-sm text-[var(--oq-text-soft)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--oq-text-soft)]">
                   <span className="font-bold">
                     Câu {session.currentIndex + 1} / {session.questions.length}
                   </span>
-                  <Button
-                    variant={isFlagged ? 'secondary' : 'ghost'}
-                    size="sm"
-                    disabled={locked}
-                    onClick={() => {
-                      const cur = latestRef.current
-                      if (!cur || locked) return
-                      const nextFlags = isFlagged
-                        ? cur.flaggedIds.filter((x) => x !== current.questionId)
-                        : [...cur.flaggedIds, current.questionId]
-                      persist({ ...cur, flaggedIds: nextFlags })
-                    }}
-                  >
-                    {isFlagged ? t.exam.unflag : t.exam.flag}
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="lg:hidden"
+                      onClick={() => setMobilePaletteOpen(true)}
+                    >
+                      {t.exam.questionListToggle(answeredCount, session.questions.length)}
+                    </Button>
+                    <Button
+                      variant={isFlagged ? 'secondary' : 'ghost'}
+                      size="sm"
+                      disabled={locked}
+                      onClick={() => {
+                        const cur = latestRef.current
+                        if (!cur || locked) return
+                        const nextFlags = isFlagged
+                          ? cur.flaggedIds.filter((x) => x !== current.questionId)
+                          : [...cur.flaggedIds, current.questionId]
+                        persist({ ...cur, flaggedIds: nextFlags })
+                      }}
+                    >
+                      {isFlagged ? t.exam.unflag : t.exam.flag}
+                    </Button>
+                  </div>
                 </div>
 
                 {/* No <form> submit on Enter: Enter never accidentally submits the exam */}
@@ -542,6 +580,15 @@ export default function MockExam() {
                           onClick={() => {
                             const cur = latestRef.current
                             if (!cur || locked) return
+                            const clickAt = Date.now()
+                            if (isPastDeadline(cur, clickAt)) {
+                              setNowMs(clickAt)
+                              if (!autoSubmittedRef.current) {
+                                autoSubmittedRef.current = true
+                                void doSubmitRef.current(cur.id, { merge: true })
+                              }
+                              return
+                            }
                             const prevPicked = cur.answers[current.questionId] ?? []
                             const nextPicked =
                               current.type === 'multiple_choice'
@@ -549,10 +596,18 @@ export default function MockExam() {
                                   ? prevPicked.filter((x) => x !== opt.id)
                                   : [...prevPicked, opt.id]
                                 : [opt.id]
-                            persist({
-                              ...cur,
-                              answers: { ...cur.answers, [current.questionId]: nextPicked },
-                            })
+                            persist(
+                              {
+                                ...cur,
+                                answers: { ...cur.answers, [current.questionId]: nextPicked },
+                                answerTimestamps: {
+                                  ...(cur.answerTimestamps ?? {}),
+                                  [current.questionId]: clickAt,
+                                },
+                              },
+                              false,
+                              clickAt,
+                            )
                           }}
                           className={
                             'flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors ' +
@@ -597,8 +652,8 @@ export default function MockExam() {
                 </div>
               </div>
 
-              {/* Question palette */}
-              <aside className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-4">
+              {/* Question palette (desktop sidebar) */}
+              <aside className="hidden rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-4 lg:block">
                 <p className="text-sm font-bold">
                   Danh sách câu ({answeredCount}/{session.questions.length})
                 </p>
@@ -658,6 +713,51 @@ export default function MockExam() {
           )
         )}
       </div>
+
+      <Modal
+        open={mobilePaletteOpen && session !== null}
+        onClose={closeMobilePalette}
+        title={session ? `Danh sách câu (${answeredCount}/${session.questions.length})` : 'Danh sách câu'}
+      >
+        {session && (
+          <div className="space-y-3">
+            <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
+              Câu hiện tại: {session.currentIndex + 1}/{session.questions.length} · Chưa làm:{' '}
+              {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
+            </p>
+            <div className="grid grid-cols-5 gap-1.5">
+              {session.questions.map((q, idx) => {
+                const done = (session.answers[q.questionId]?.length ?? 0) > 0
+                const flagged = session.flaggedIds.includes(q.questionId)
+                const active = idx === session.currentIndex
+                return (
+                  <button
+                    key={q.questionId}
+                    type="button"
+                    disabled={locked}
+                    aria-label={`Chuyển tới câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
+                    onClick={() => jumpToQuestion(idx, true)}
+                    className={
+                      'h-10 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
+                      (active
+                        ? 'border-indigo-oq ring-2 ring-indigo-oq/30 '
+                        : 'border-[var(--oq-line)] ') +
+                      (flagged
+                        ? 'bg-lemon-soft text-lemon-ink'
+                        : done
+                          ? 'bg-indigo-soft text-indigo-ink'
+                          : 'bg-[var(--oq-bg)] text-[var(--oq-text-soft)]')
+                    }
+                  >
+                    {idx + 1}
+                    {flagged ? '*' : ''}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={confirmSubmit}

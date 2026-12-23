@@ -23,6 +23,7 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
   const savingRef = useRef(false)
   const dirtyRef = useRef(false)
   const forceRef = useRef(false)
+  const actionAtRef = useRef<number | undefined>(undefined)
   const mountedRef = useRef(true)
   const idleResolversRef = useRef<Array<() => void>>([])
   const onExpiredRef = useRef(options?.onExpired)
@@ -60,10 +61,12 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
         while (dirtyRef.current && latestRef.current) {
           const toSave = latestRef.current
           const force = forceRef.current
+          const actionAt = actionAtRef.current
           dirtyRef.current = false
           forceRef.current = false
+          actionAtRef.current = undefined
           try {
-            const res = await saveExamSession(toSave, { force })
+            const res = await saveExamSession(toSave, { force, actionAt })
             if (!mountedRef.current) return
             if (res.ok) {
               const cur = latestRef.current
@@ -90,8 +93,11 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
               dirtyRef.current = false
               return
             } else if (res.reason === 'expired') {
+              // Discard the rejected post-deadline draft so it can never be merged on submit.
+              latestRef.current = res.remote
+              setSessionState(res.remote)
               dirtyRef.current = false
-              onExpiredRef.current?.(latestRef.current ?? res.remote)
+              onExpiredRef.current?.(res.remote)
               return
             } else {
               setSessionGone(true)
@@ -118,10 +124,11 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
     }
   }, [])
 
-  const persist = useCallback((next: ExamSession, force = false) => {
+  const persist = useCallback((next: ExamSession, force = false, actionAt = Date.now()) => {
     latestRef.current = next
     setSessionState(next)
     dirtyRef.current = true
+    actionAtRef.current = actionAt
     if (force) forceRef.current = true
     void drainRef.current()
   }, [])

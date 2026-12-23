@@ -89,11 +89,41 @@ export class ActiveSessionError extends Error {
   }
 }
 
-/** Answers given before the deadline may still be on their way to the disk after it. */
-const DEADLINE_GRACE_MS = 2000
+/** Maximum IndexedDB write lag tolerated for an action that was legitimately stamped before deadlineAt. */
+const MAX_PREDEADLINE_LAG_MS = 10_000
 
 export function isPastDeadline(session: Pick<ExamSession, 'deadlineAt'>, now = Date.now()): boolean {
   return typeof session.deadlineAt === 'number' && now >= session.deadlineAt
+}
+
+function samePicked(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  const aa = a ?? []
+  const bb = b ?? []
+  return aa.length === bb.length && aa.every((v, i) => v === bb[i])
+}
+
+/**
+ * Strips any answer changes in `local` that were not legitimately stamped before `deadlineAt`.
+ * Guarantees an expired or rejected draft can never sneak back in via `submitExamSession({ local })`.
+ */
+function filterPreDeadlineAnswers(
+  local: ExamSession,
+  stored: ExamSession,
+  now: number,
+): ExamSession['answers'] {
+  if (stored.deadlineAt == null || now < stored.deadlineAt) {
+    return local.answers
+  }
+  const deadline = stored.deadlineAt
+  const out: ExamSession['answers'] = { ...stored.answers }
+  for (const [qid, picked] of Object.entries(local.answers)) {
+    if (samePicked(picked, stored.answers[qid])) continue
+    const ts = local.answerTimestamps?.[qid]
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts < deadline) {
+      out[qid] = picked
+    }
+  }
+  return out
 }
 
 /**
@@ -198,7 +228,7 @@ export type SaveSessionResult =
  */
 export async function saveExamSession(
   session: ExamSession,
-  options?: { force?: boolean },
+  options?: { force?: boolean; actionAt?: number },
 ): Promise<SaveSessionResult> {
   const result = await db.transaction('rw', db.examSessions, async (): Promise<SaveSessionResult> => {
     const stored = await db.examSessions.get(session.id)
@@ -206,20 +236,29 @@ export async function saveExamSession(
     if (stored.status === 'submitted') {
       return { ok: false, conflict: false, reason: 'submitted', remote: stored }
     }
-    if (isPastDeadline(stored, Date.now() - DEADLINE_GRACE_MS)) {
-      return { ok: false, conflict: false, reason: 'expired', remote: stored }
+    const now = Date.now()
+    const effectiveAt =
+      typeof options?.actionAt === 'number' && Number.isFinite(options.actionAt)
+        ? Math.min(options.actionAt, now)
+        : now
+    if (stored.deadlineAt != null) {
+      if (effectiveAt >= stored.deadlineAt || now >= stored.deadlineAt + MAX_PREDEADLINE_LAG_MS) {
+        return { ok: false, conflict: false, reason: 'expired', remote: stored }
+      }
     }
     if (!options?.force && stored.revision > session.revision) {
       return { ok: false, conflict: true, remote: stored }
     }
+    const safeAnswers = filterPreDeadlineAnswers(session, stored, now)
     const next: ExamSession = {
       ...session,
+      answers: safeAnswers,
       // Fixed when the session was made; a stale copy must not move them.
       startedAt: stored.startedAt,
       deadlineAt: stored.deadlineAt,
       revision: Math.max(stored.revision, session.revision) + 1,
       tabId: TAB_ID,
-      updatedAt: Date.now(),
+      updatedAt: now,
     }
     await db.examSessions.put(next)
     return { ok: true, session: next }
@@ -286,22 +325,33 @@ export async function submitExamSession(
         if (existingAttempt) return existingAttempt
       }
 
+      const now = Date.now()
       const local = options?.local
       let session = stored
       if (local && local.revision >= stored.revision) {
         session = {
           ...stored,
-          answers: local.answers,
+          answers: filterPreDeadlineAnswers(local, stored, now),
           checkedIds: local.checkedIds,
           flaggedIds: local.flaggedIds,
         }
       } else if (local) {
         if (!options?.merge) throw new SessionConflictError(stored)
-        session = { ...stored, answers: { ...answered(local.answers), ...answered(stored.answers) } }
+        const safeLocal = filterPreDeadlineAnswers(local, stored, now)
+        const merged: ExamSession['answers'] = { ...answered(stored.answers) }
+        for (const [qid, picked] of Object.entries(answered(safeLocal))) {
+          if (!merged[qid]) {
+            merged[qid] = picked
+          } else {
+            const localTs = local.answerTimestamps?.[qid] ?? 0
+            const storedTs = stored.answerTimestamps?.[qid] ?? 0
+            if (localTs > storedTs) merged[qid] = picked
+          }
+        }
+        session = { ...stored, answers: merged }
       }
 
       // An exam reopened days after its deadline still ended at the deadline.
-      const now = Date.now()
       const completedAt = Math.min(now, session.deadlineAt ?? now)
       const graded = gradeExamSession(session)
       const attemptId = newId()
