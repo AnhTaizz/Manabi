@@ -1,48 +1,60 @@
 # Trạng thái Manabi
 
-**MNB-001 hoàn tất ngày 2026-12-23. Bước tiếp theo là MNB-002, chưa bắt đầu.** Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-002 đã làm xong trên nhánh `feat/mnb-002-manabi-localization`, chờ chủ dự án duyệt giao diện trước khi merge.** Chưa push, chưa merge, chưa bắt đầu MNB-003. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## MNB-001: kết quả trên Windows
+## MNB-002: thay đổi chính
 
-Môi trường: Windows 11 Home, PowerShell 5.1, Git 2.49.0, Node 24.13.0, npm 11.6.2, Chrome 159.
+- Nhận diện Manabi và giao diện tiếng Việt. Phông Be Vietnam Pro đi kèm ứng dụng.
+- Mở ứng dụng là vào bộ thẻ học gần nhất. Bỏ trang giới thiệu.
+- Bài kiểm tra đang làm, bộ thẻ đang soạn và vị trí trong Thẻ ghi nhớ còn nguyên khi quay lại hoặc tải lại trang.
+- Nhập dữ liệu báo khi tách sai, đổi bảng và danh sách từ ChatGPT thành thẻ.
+- Học trọn một lượt bằng bàn phím. Điều hướng ở cạnh dưới trên điện thoại.
+- Database, định dạng sao lưu và luật chấm giữ nguyên.
+
+Lý do của từng lựa chọn nằm ở D-07 đến D-13 trong [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Kết quả kiểm tra ngày 2026-12-23
+
+Môi trường: Windows 11 Home, Node 24.13.0, npm 11.6.2, Chrome 159, profile trình duyệt tạm.
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Đối chiếu nguồn gốc tại commit khởi tạo | Đạt, 124/124 file, hai bộ thẻ và đề mẫu hợp lệ |
-| `npm ci` | Đạt, có cảnh báo jsdom cần Node 24.15 trở lên |
-| Lint | Đạt |
-| Kiểm thử đơn vị, `--maxWorkers=4` | Đạt 193/193 trong 27 file |
-| Kiểm thử đơn vị, số worker mặc định | 192/193, một ca Gravity quá giờ khi máy tải nặng |
-| Build | Đạt, có cảnh báo gói JavaScript chính 609 kB |
-| Trình duyệt: journey, mobile, persistence, modes, flows, share | Đạt 6/6 nhóm, mobile gồm 5 cấu hình giả lập |
-| Thẻ mẫu sau khi tải lại | Đạt 16/16 |
-| Nhập thẻ Nhật, tải lại, lật thẻ, trả lời Test ở 1280px và 390px | Đạt, không có lỗi console, không tràn ngang |
-| START-WINDOWS.cmd | Đạt khi đã cài thư viện, chưa thử nhánh tự cài lần đầu |
+| `npm.cmd run lint` | Đạt |
+| `npm.cmd test -- --maxWorkers=4` | Đạt 224/224 trong 29 file |
+| `npm.cmd run build` | Đạt, có cảnh báo gói JavaScript chính lớn hơn 500 kB |
+| `node tools/verify.mjs --samples-only` | Đạt |
+| `node tools/browser.mjs journey mobile persistence modes flows share` | Đạt 6/6 nhóm |
+| `node tools/sample-browser.mjs` | Đạt 16/16 thẻ |
+| Dữ liệu MNB-001 trên bản mới, cùng địa chỉ và profile | Giống hoàn toàn: 2 bộ, 16 thẻ, 1 thư mục, 12 tiến độ, 1 kỷ lục |
+| Khôi phục tệp sao lưu của MNB-001 | Giống hoàn toàn |
+| Dung lượng `dist` | 1.171.370 → 840.308 byte |
 
-Kiểm thử trình duyệt dùng Chrome cài sẵn qua `CHROMIUM_PATH` vì không tải được Chromium của Playwright. Các nhóm modes, flows, share chạy bằng script gốc trên cổng riêng, song song với ba nhóm còn lại.
+**Chưa chạy:** điện thoại thật, Safari, Firefox, trình đọc màn hình, bộ gõ tiếng Việt và tiếng Nhật.
 
-## Lỗi đã gặp
+**Lỗi môi trường:** jsdom cảnh báo cần Node 24.15 trở lên. Không tải được Chromium của Playwright nên dùng Chrome có sẵn qua `CHROMIUM_PATH`.
 
-| Loại | Lỗi | Xử lý |
-|---|---|---|
-| Công cụ kiểm thử | Hai ca ghi cứng số kiểu en-US, sai trên Windows tiếng Việt (5.300 so với 5,300) | Đã sửa hai file test, ứng dụng giữ nguyên |
-| Môi trường | Ca “ends the game after three misses” của Gravity quá giờ khi thiếu RAM hoặc CPU, chạy riêng đạt 3/3 | Dùng `--maxWorkers=4`, không sửa test |
-| Môi trường | Tải Chromium bị quá giờ do kết nối tới máy chủ tải | Dùng Chrome cài sẵn |
-| Môi trường | Node 24.13 thấp hơn mức jsdom yêu cầu | Chưa xử lý, nên cập nhật Node |
+**Lỗi sản phẩm còn lại:** không có lỗi mức cao đã biết. Danh sách nằm ở mục Việc tồn đọng trong [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Ghi nhận cho MNB-002
+## File thay đổi
 
-1. Giao diện chưa có tiếng Việt và còn tên OpenQuiz ở trang giới thiệu, thanh điều hướng, Settings, manifest PWA và tiêu đề trang. Giữ nguyên tên database `openquiz` và định dạng file sao lưu để không mất dữ liệu.
-2. Bộ chấm coi “ma” là đúng cho “má” kể cả khi tắt dung sai lỗi gõ (`app/src/lib/grade.ts`). Người học tiếng Việt và tiếng Nhật cần biết giới hạn này.
-3. Phông Poppins đi kèm không có bộ ký tự tiếng Việt, nên chữ có dấu dùng phông dự phòng. Cần chọn phông trước khi Việt hóa.
+| Phần | File |
+|---|---|
+| Chuỗi, phông, màu, biểu tượng | `app/src/i18n/vi.ts`, `app/src/fonts.css`, `app/src/index.css`, `app/public/` |
+| Trang | `app/src/routes/`, gồm bảy chế độ học trong `routes/modes/` |
+| Thành phần dùng chung | `app/src/components/`, `app/src/hooks/` |
+| Dữ liệu hiển thị và trạng thái tạm | `app/src/store/activity.ts`, `app/src/lib/` (`search`, `parseImport`, `draft`, `testSession`, `place`, `complete`) |
+| Kiểm thử | `app/src/**/*.test.ts(x)`, `app/e2e/` |
+| Tài liệu | `README.md`, `CLAUDE.md`, `docs/`, `prompts/MNB-002.md` |
 
-Trên điện thoại, phương án trắc nghiệm xếp một cột, trên laptop xếp hai cột. Ngoài ra bố cục tương đương.
+## Cách thử ngắn
 
-## Ca cần theo dõi
+1. Nhấp đúp START-WINDOWS.cmd, mở http://127.0.0.1:5173.
+2. Chọn **Nhập dữ liệu**, dán samples/japanese.tsv, chọn **Nhập 8 thẻ**, đặt tên rồi **Lưu bộ thẻ**.
+3. Mở **Thẻ ghi nhớ**: phím cách để lật, A là chưa nhớ, D là đã nhớ.
+4. Mở **Kiểm tra**, trả lời một câu, tải lại trang. Câu trả lời vẫn còn.
 
-- Bốn thẻ có hai nghĩa giống nhau có thể sinh phương án trùng chữ. Bộ ba thẻ chuyển câu trắc nghiệm sang dạng khác.
-- Điều kiện nghiệm thu của đề JSON và chấm chính tả nằm trong [docs/ROADMAP.md](docs/ROADMAP.md).
+Nếu đã cài bản production cũ như ứng dụng, lần mở đầu có thể vẫn hiện bản cũ. Tải lại vài lần là có bản mới, dữ liệu không bị ảnh hưởng.
 
-## Mốc đối chiếu trên Linux
+## MNB-001
 
-Trước khi bàn giao bộ khởi đầu, OpenQuiz 483bd78 đã qua lint, 193 kiểm thử trong 27 file, build và 6 nhóm trình duyệt với Node 24.24.0 và Chromium headless.
+Hoàn tất ngày 2026-12-23, đã có trên GitHub tại commit `9ca186c`. Khi đó đạt 193/193 kiểm thử đơn vị trong 27 file, 6/6 nhóm trình duyệt và khớp 124/124 file gốc OpenQuiz. Hai kiểm thử ghi cứng số kiểu en-US đã được sửa, xem D-05.
