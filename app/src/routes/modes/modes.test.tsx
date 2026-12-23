@@ -174,4 +174,10 @@ describe('folders', () => {
     await user.click(screen.getByRole('button', { name: 'Bỏ lọc thư mục Tiếng Nhật' }))
     expect(await screen.findByText('Ngoài thư mục')).toBeInTheDocument()
   })
+
+  it('do not filter the library once deleted', async () => {
+    await seedSet({ id: 'out', title: 'Vẫn còn đây' })
+    open('/library?folder=da-xoa')
+    expect(await screen.findByText('Vẫn còn đây')).toBeInTheDocument()
+  })
 })

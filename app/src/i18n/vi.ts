@@ -19,6 +19,7 @@ export const t = {
     cancel: 'Hủy',
     close: 'Đóng',
     dismiss: 'Bỏ qua',
+    undo: 'Hoàn tác',
     continue: 'Tiếp tục',
     backToSet: 'Về bộ thẻ',
     term: 'Thuật ngữ',
@@ -166,6 +167,12 @@ export const t = {
         : `${cards(n)} thiếu một mặt. Thẻ thiếu sẽ không được đưa vào khi học.`,
     looksLikeList: 'Có vẻ đây là bảng hoặc danh sách từ ChatGPT, còn lẫn ký hiệu và lời dẫn.',
     tidy: 'Chuyển thành thẻ',
+    tidied: (dropped: string[]) => {
+      if (dropped.length === 0) return 'Đã chuyển thành thẻ.'
+      const shown = dropped.slice(0, 2).map((line) => `“${line.slice(0, 40)}”`)
+      const more = dropped.length > 2 ? ' và các dòng khác' : ''
+      return `Đã chuyển thành thẻ và bỏ ${dropped.length} dòng: ${shown.join(', ')}${more}.`
+    },
     useSuggestion: (name: string) => `Dùng ${name}`,
     noTerm: 'Thiếu thuật ngữ',
     noDefinition: 'Thiếu định nghĩa',
@@ -255,6 +262,7 @@ export const t = {
     known: 'Đã nhớ',
     notYet: 'Chưa nhớ',
     tally: (known: number, learning: number) => `Đã nhớ ${known} · Chưa nhớ ${learning}`,
+    thisTime: (tally: string) => `Trong lần học này: ${tally}`,
     done: 'Bạn đã xem hết bộ thẻ',
     reviewed: (n: number) => `Đã xem ${cards(n)}`,
     again: 'Học lại từ đầu',

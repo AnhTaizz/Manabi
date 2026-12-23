@@ -68,6 +68,10 @@ describe('EditSet', () => {
     open('/create?import=1')
     await paste(user, 'Bảng đây:\n| Từ | Nghĩa |\n|---|---|\n| 学校 | Trường học |\n| 先生 | Giáo viên |')
     await user.click(screen.getByRole('button', { name: 'Chuyển thành thẻ' }))
+    expect(screen.getByText('Đã chuyển thành thẻ và bỏ 1 dòng: “Bảng đây:”.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }))
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Dữ liệu cần nhập').value).toMatch(/^Bảng đây:/)
+    await user.click(screen.getByRole('button', { name: 'Chuyển thành thẻ' }))
     expect(screen.getByLabelText('Dữ liệu cần nhập')).toHaveValue(
       '学校\tTrường học\n先生\tGiáo viên',
     )

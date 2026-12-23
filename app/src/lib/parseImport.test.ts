@@ -48,7 +48,7 @@ describe('parseImport', () => {
 
 describe('tidyPaste', () => {
   const pairs = (text: string) =>
-    parseImport(tidyPaste(text) ?? 'nothing').map((t) => [t.term, t.definition])
+    parseImport(tidyPaste(text)?.text ?? 'nothing').map((t) => [t.term, t.definition])
 
   it('reads a Markdown table without its header, rule or surrounding sentences', () => {
     expect(
@@ -86,6 +86,18 @@ describe('tidyPaste', () => {
     expect(tidyPaste('resilient - kiên cường\nthorough - kỹ lưỡng')).toBeNull()
     expect(tidyPaste('a|b\nc|d')).toBeNull()
     const tidied = tidyPaste('1. a: b\n2. c: d')!
-    expect(tidyPaste(tidied)).toBeNull()
+    expect(tidyPaste(tidied.text)).toBeNull()
+  })
+
+  it('keeps a card whose number is missing and reports the lines it left out', () => {
+    const tidied = tidyPaste(
+      'Danh sách của bạn:\n1. 学校 - Trường học\n先生 - Giáo viên\n3. 学生 - Sinh viên\n4. 駅 - Nhà ga\nChúc bạn học tốt!',
+    )!
+    expect(parseImport(tidied.text).map((t) => t.term)).toEqual(['学校', '先生', '学生', '駅'])
+    expect(tidied.dropped).toEqual(['Danh sách của bạn:', 'Chúc bạn học tốt!'])
+  })
+
+  it('accepts a short table rule', () => {
+    expect(pairs('|Từ|Nghĩa|\n|:-:|-|\n|学校|Trường học|')).toEqual([['学校', 'Trường học']])
   })
 })

@@ -213,7 +213,7 @@ export default function Flashcards() {
                 <h2 className="text-2xl font-bold">{t.flashcards.done}</h2>
                 <p className="mt-3 text-[var(--oq-text-soft)]">
                   {tally.known + tally.learning > 0
-                    ? t.flashcards.tally(tally.known, tally.learning)
+                    ? t.flashcards.thisTime(t.flashcards.tally(tally.known, tally.learning))
                     : t.flashcards.reviewed(deck.length)}
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">

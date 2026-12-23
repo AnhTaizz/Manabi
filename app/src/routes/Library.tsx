@@ -23,12 +23,15 @@ export default function Library() {
   const [folderModal, setFolderModal] = useState(false)
 
   const query = params.get('q') ?? ''
-  const folderId = params.get('folder')
+  const wantedFolder = params.get('folder')
   const { state } = useLocation()
   const openedToSearch = (state as { search?: boolean } | null)?.search === true
   const [deleting, setDeleting] = useState<Folder | null>(null)
   const { value: activity = [], loading } = useAsync(listActivity, [])
-  const { value: folders = [], refresh: refreshFolders } = useAsync(listFolders, [])
+  const { value: loadedFolders, refresh: refreshFolders } = useAsync(listFolders, [])
+  const folders = loadedFolders ?? []
+  // A deleted folder filters nothing, or the library would look half empty.
+  const folderId = folders.some((f) => f.id === wantedFolder) ? wantedFolder : null
 
   const filtered = useMemo(() => {
     const matching = new Set(
@@ -106,7 +109,7 @@ export default function Library() {
 
       <div className="mt-8">
         {tab === 'sets' &&
-          (loading ? null : filtered.length === 0 ? (
+          (loading || !loadedFolders ? null : filtered.length === 0 ? (
             <EmptyState
               title={
                 query ? t.library.noMatch : folderId ? t.library.folderEmpty : t.library.empty

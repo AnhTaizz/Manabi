@@ -80,6 +80,8 @@ export function ImportModal({
 }) {
   const [text, setText] = useState('')
   const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS)
+  /** What the box held before it was tidied, until it is edited again. */
+  const [undo, setUndo] = useState<{ text: string; dropped: string[] } | null>(null)
 
   const preview = useMemo(() => parseImport(text, options), [text, options])
 
@@ -91,6 +93,7 @@ export function ImportModal({
     if (preview.length === 0) return
     onImport(preview)
     setText('')
+    setUndo(null)
     onClose()
   }
 
@@ -103,24 +106,40 @@ export function ImportModal({
       // Not in the scrolling part: there the dialog's own buttons hid it on a
       // phone, and unusable cards were imported unseen.
       notice={
-        (tidied !== null || missing > 0) && (
+        (tidied !== null || undo !== null || missing > 0) && (
           <div
             role="status"
             className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-lemon-soft px-6 py-2.5 text-sm font-semibold text-lemon-ink"
           >
             <span className="min-w-0 flex-1 basis-52">
-              {tidied !== null ? t.import.looksLikeList : t.import.missing(missing, preview.length)}
+              {tidied !== null
+                ? t.import.looksLikeList
+                : undo !== null
+                  ? t.import.tidied(undo.dropped)
+                  : t.import.missing(missing, preview.length)}
             </span>
             {tidied !== null ? (
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  setText(tidied)
+                  setUndo({ text, dropped: tidied.dropped })
+                  setText(tidied.text)
                   setOptions(DEFAULT_IMPORT_OPTIONS)
                 }}
               >
                 {t.import.tidy}
+              </Button>
+            ) : undo !== null ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setText(undo.text)
+                  setUndo(null)
+                }}
+              >
+                {t.common.undo}
               </Button>
             ) : (
               suggestion && (
@@ -158,7 +177,10 @@ export function ImportModal({
       <Textarea
         rows={7}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          setUndo(null)
+        }}
         data-autofocus
         placeholder={t.import.placeholder}
         aria-label={t.import.field}

@@ -108,7 +108,7 @@ export function suggestSeparator(terms: readonly Term[]): SeparatorSuggestion | 
 
 const FENCE = /^```/
 const LIST_MARK = /^(?:\d+[.)]|[-*•–+])\s+/
-const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/
+const TABLE_RULE = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/
 
 /** Emphasis marks around words. Single asterisks are left alone, they can be content. */
 const plain = (text: string) => text.replace(/\*\*|__|`/g, '').trim()
@@ -130,9 +130,10 @@ function tableRows(lines: string[]): string[] {
 /**
  * Rewrites what a chat assistant tends to answer with, a Markdown table or a
  * numbered or bulleted list with a sentence around it, as tab-separated rows.
+ * Lines left out come back too, so nothing the user pasted vanishes silently.
  * Null when the text is neither, so it is never offered for a plain paste.
  */
-export function tidyPaste(text: string): string | null {
+export function tidyPaste(text: string): { text: string; dropped: string[] } | null {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -140,22 +141,31 @@ export function tidyPaste(text: string): string | null {
 
   if (lines.some((line) => line.includes('|') && TABLE_RULE.test(line))) {
     const rows = tableRows(lines)
-    return rows.length > 0 ? rows.join('\n') : null
+    if (rows.length === 0) return null
+    return { text: rows.join('\n'), dropped: lines.filter((line) => !line.includes('|')) }
   }
 
   const items = lines.filter((line) => LIST_MARK.test(line) || line.startsWith('**'))
   if (items.length < 2 || items.length * 2 < lines.length) return null
-  const rows = items.map((line) => plain(line.replace(LIST_MARK, '')))
+  const clean = (line: string) => plain(line.replace(LIST_MARK, ''))
+  const rows = items.map(clean)
   const split = CANDIDATES.find(
     ({ text: mark }) => rows.filter((row) => row.indexOf(mark) > 0).length >= rows.length * 0.8,
   )?.text
   if (!split) return null
-  return rows
-    .map((row) => {
-      const at = row.indexOf(split)
-      return at > 0 ? `${row.slice(0, at).trim()}\t${row.slice(at + split.length).trim()}` : row
-    })
-    .join('\n')
+
+  const kept: string[] = []
+  const dropped: string[] = []
+  for (const line of lines) {
+    const row = clean(line)
+    const at = row.indexOf(split)
+    const definition = at > 0 ? row.slice(at + split.length).trim() : ''
+    if (definition) kept.push(`${row.slice(0, at).trim()}\t${definition}`)
+    // An item without a definition is still a card, to be completed by hand.
+    else if (items.includes(line)) kept.push(row)
+    else dropped.push(line)
+  }
+  return { text: kept.join('\n'), dropped }
 }
 
 /** Kana or kanji in most terms. Lets the editor pick a Japanese voice by itself. */
