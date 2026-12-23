@@ -44,7 +44,7 @@ try {
       if (i === 1) {
         // Reload mid-exam to verify IndexedDB autosave & recovery
         await page.reload({ waitUntil: 'networkidle' })
-        await page.getByText(/Danh sách câu \(2\/4\)/).waitFor()
+        await page.getByText(/Danh sách câu \(2\/4\)/).last().waitFor()
       }
       if (i < 3) await page.getByRole('button', { name: 'Câu tiếp' }).click()
     }

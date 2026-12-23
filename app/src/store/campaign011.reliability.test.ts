@@ -239,9 +239,11 @@ describe('IMP-03, IMP-04 & DB-02..DB-04: bank overwrite, cascade delete, undo & 
     expect(await db.examAttempts.count()).toBe(1)
     expect(await db.questionProgress.count()).toBe(1)
 
-    // Invalid backups: version 99, malformed JSON, null rows
-    const r99 = await importBackup(JSON.stringify({ format: 'openquiz', version: 99, sets: [] }))
+    // Invalid backups: version 99 (real openquiz-library format), malformed JSON
+    const parsedValid = JSON.parse(newBackup)
+    const r99 = await importBackup(JSON.stringify({ ...parsedValid, version: 99 }))
     expect(r99.ok).toBe(false)
+    if (!r99.ok) expect(r99.error).toContain('phiên bản Manabi mới hơn')
     const rBad = await importBackup('{not-json')
     expect(rBad.ok).toBe(false)
     // Existing data must remain intact
