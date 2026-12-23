@@ -1,3 +1,4 @@
+import { t } from '../i18n/vi'
 import { db } from './db'
 import { newId } from './id'
 import type { Folder, ModeStats, Progress, StudySet, Term } from './types'
@@ -58,7 +59,7 @@ function normalizeSet(raw: Record<string, unknown>): StudySet | null {
   const now = Date.now()
   return {
     id: typeof raw.id === 'string' ? raw.id : newId(),
-    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : 'Imported set',
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : t.set.imported,
     description: typeof raw.description === 'string' ? raw.description : '',
     terms,
     folderId: typeof raw.folderId === 'string' ? raw.folderId : undefined,
@@ -78,10 +79,10 @@ export async function importBackup(json: string): Promise<ImportResult> {
   try {
     parsed = JSON.parse(json)
   } catch {
-    return { ok: false, error: "That file isn't valid JSON." }
+    return { ok: false, error: t.backup.invalidJson }
   }
   if (typeof parsed !== 'object' || parsed === null) {
-    return { ok: false, error: 'That file does not look like an OpenQuiz export.' }
+    return { ok: false, error: t.backup.unknownFile }
   }
 
   const data = parsed as Record<string, unknown>
@@ -91,7 +92,7 @@ export async function importBackup(json: string): Promise<ImportResult> {
     const sets = (Array.isArray(backup.sets) ? backup.sets : [])
       .map((set) => normalizeSet(set as unknown as Record<string, unknown>))
       .filter((set): set is StudySet => set !== null)
-    if (sets.length === 0) return { ok: false, error: 'That backup contains no sets.' }
+    if (sets.length === 0) return { ok: false, error: t.backup.emptyLibrary }
 
     await db.transaction('rw', db.sets, db.folders, db.progress, db.modeStats, async () => {
       await db.sets.bulkPut(sets)
@@ -106,13 +107,13 @@ export async function importBackup(json: string): Promise<ImportResult> {
     const single = data as unknown as SetExport
     // A single-set export has no ids, so it always lands as a new set.
     const set = normalizeSet({ ...data, id: newId(), title: single.title })
-    if (!set) return { ok: false, error: 'That set has no usable terms.' }
+    if (!set) return { ok: false, error: t.backup.emptySet }
     set.terms = set.terms.map((term) => ({ ...term, id: newId() }))
     await db.sets.put(set)
     return { ok: true, sets: 1, kind: 'set' }
   }
 
-  return { ok: false, error: 'That file does not look like an OpenQuiz export.' }
+  return { ok: false, error: t.backup.unknownFile }
 }
 
 export async function wipeLibrary(): Promise<void> {

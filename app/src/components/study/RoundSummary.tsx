@@ -1,4 +1,6 @@
 import { motion } from 'motion/react'
+import { t } from '../../i18n/vi'
+import { IconCheck } from '../ui/Icon'
 import { Button } from '../ui/Button'
 import { ProgressBar } from '../ui/Progress'
 import type { MasteryTally } from '../../lib/scheduler'
@@ -19,29 +21,29 @@ export function RoundSummary({
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       className="mx-auto w-full max-w-lg rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
     >
-      <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-        Round {round} complete
+      <p className="text-xs font-bold text-[var(--oq-text-faint)]">
+        {t.study.roundDone(round)}
       </p>
-      <h2 className="mt-2 text-2xl font-extrabold">Keep going — you're getting there</h2>
+      <h2 className="mt-2 text-2xl font-extrabold">{t.study.keepGoing}</h2>
 
       <div className="mt-8 space-y-5 text-left">
         <div>
           <div className="mb-1.5 flex justify-between text-sm font-bold">
-            <span>Mastered</span>
-            <span className="text-mint">{tally.mastered}</span>
+            <span>{t.study.mastered}</span>
+            <span className="text-mint-ink">{tally.mastered}</span>
           </div>
           <ProgressBar value={tally.mastered} max={tally.total} color="var(--color-mint)" />
         </div>
         <div>
           <div className="mb-1.5 flex justify-between text-sm font-bold">
-            <span>Still learning</span>
-            <span className="text-lemon">{tally.learning}</span>
+            <span>{t.study.learning}</span>
+            <span className="text-lemon-ink">{tally.learning}</span>
           </div>
           <ProgressBar value={tally.learning} max={tally.total} color="var(--color-lemon)" />
         </div>
         <div>
           <div className="mb-1.5 flex justify-between text-sm font-bold">
-            <span>Not started</span>
+            <span>{t.study.notStarted}</span>
             <span className="text-[var(--oq-text-faint)]">
               {tally.total - tally.mastered - tally.learning}
             </span>
@@ -59,11 +61,12 @@ export function RoundSummary({
       <Button
         size="lg"
         block
+        autoFocus
         className="mt-8"
-        aria-label="Continue to the next round"
+        aria-label={t.study.nextRound}
         onClick={onContinue}
       >
-        Continue
+        {t.common.continue}
       </Button>
     </motion.div>
   )
@@ -85,8 +88,8 @@ export function ModeComplete({
       transition={{ type: 'spring', stiffness: 300, damping: 28 }}
       className="mx-auto w-full max-w-lg rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-12 text-center oq-shadow"
     >
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-soft text-3xl">
-        🎉
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-mint-soft text-mint-ink">
+        <IconCheck width={28} height={28} />
       </div>
       <h2 className="mt-5 text-2xl font-extrabold">{title}</h2>
       <p className="mt-2 text-sm text-[var(--oq-text-soft)]">{body}</p>

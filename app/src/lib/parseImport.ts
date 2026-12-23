@@ -69,6 +69,49 @@ export function parseImport(text: string, options: ImportOptions = DEFAULT_IMPOR
   return out
 }
 
+export interface SeparatorSuggestion {
+  name: string
+  options: Pick<ImportOptions, 'termSeparator' | 'customTerm'>
+}
+
+/** Spaced dashes come before the bare one so "well-known - nổi tiếng" splits right. */
+const CANDIDATES: Array<{ text: string } & SeparatorSuggestion> = [
+  { text: '\t', name: 'dấu tab', options: { termSeparator: 'tab' } },
+  { text: '|', name: 'dấu |', options: { termSeparator: 'custom', customTerm: '|' } },
+  ...[' - ', ' – ', ' — '].map((text) => ({
+    text,
+    name: 'dấu gạch ngang',
+    options: { termSeparator: 'custom' as const, customTerm: text },
+  })),
+  ...[':', '：', '='].map((text) => ({
+    text,
+    name: `dấu ${text}`,
+    options: { termSeparator: 'custom' as const, customTerm: text },
+  })),
+  { text: '-', name: 'dấu gạch ngang', options: { termSeparator: 'dash' } },
+  { text: ',', name: 'dấu phẩy', options: { termSeparator: 'comma' } },
+]
+
+/**
+ * When most rows came out without a definition, the separator is probably
+ * wrong. Offers the first one nearly every row actually contains.
+ */
+export function suggestSeparator(terms: readonly Term[]): SeparatorSuggestion | null {
+  const missing = terms.filter((term) => !term.definition).length
+  if (terms.length === 0 || missing * 2 <= terms.length) return null
+  const found = CANDIDATES.find(
+    ({ text }) =>
+      terms.filter((term) => term.term.indexOf(text) > 0).length >= terms.length * 0.8,
+  )
+  return found ? { name: found.name, options: found.options } : null
+}
+
+/** Kana or kanji in most terms. Lets the editor pick a Japanese voice by itself. */
+export function looksJapanese(terms: readonly Term[]): boolean {
+  const hits = terms.filter((term) => /[\u3040-\u30ff\u4e00-\u9fff]/.test(term.term)).length
+  return hits > 0 && hits * 2 > terms.length
+}
+
 /** Round-trips through `parseImport` with tab/newline defaults. */
 export function toImportText(terms: readonly Term[]): string {
   return terms.map((t) => `${t.term}\t${t.definition}`).join('\n')

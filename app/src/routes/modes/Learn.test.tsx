@@ -36,8 +36,8 @@ const options = () =>
 describe('Learn', () => {
   it('starts with multiple choice for unseen terms', async () => {
     render()
-    expect(await screen.findByText(/choose the answer/i)).toBeInTheDocument()
-    expect(screen.getByText(/1 of/i)).toBeInTheDocument()
+    expect(await screen.findByText(/chọn đáp án/i)).toBeInTheDocument()
+    expect(screen.getByText(/câu 1 \//i)).toBeInTheDocument()
     expect(options()).toHaveLength(4)
   })
 
@@ -47,8 +47,8 @@ describe('Learn', () => {
     await setBox('t1', 2)
 
     render()
-    expect(await screen.findByText(/write the answer/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/your answer/i)).toBeInTheDocument()
+    expect(await screen.findByText(/viết đáp án/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/câu trả lời của bạn/i)).toBeInTheDocument()
   })
 
   it('grades a written answer and accepts a typo', async () => {
@@ -57,10 +57,10 @@ describe('Learn', () => {
     await setBox('t1', 2)
 
     render()
-    await screen.findByText(/write the answer/i)
-    await user.type(screen.getByLabelText(/your answer/i), 'powerhouse of the cel{Enter}')
+    await screen.findByText(/viết đáp án/i)
+    await user.type(screen.getByLabelText(/câu trả lời của bạn/i), 'powerhouse of the cel{Enter}')
 
-    expect(await screen.findByText(/watch your spelling/i)).toBeInTheDocument()
+    expect(await screen.findByText(/xem lại chính tả/i)).toBeInTheDocument()
     await waitFor(async () => {
       expect((await loadProgress('set-1')).get('t1')?.box).toBe(3)
     })
@@ -72,16 +72,16 @@ describe('Learn', () => {
     await setBox('t1', 2)
 
     render()
-    await screen.findByText(/write the answer/i)
-    await user.type(screen.getByLabelText(/your answer/i), 'the cell battery{Enter}')
-    expect(await screen.findByText(/correct answer/i)).toBeInTheDocument()
+    await screen.findByText(/viết đáp án/i)
+    await user.type(screen.getByLabelText(/câu trả lời của bạn/i), 'the cell battery{Enter}')
+    expect(await screen.findByText(/đáp án đúng/i)).toBeInTheDocument()
 
     await waitFor(async () => {
       expect((await loadProgress('set-1')).get('t1')?.box).toBe(0)
     })
 
     // The override erases the miss rather than promoting from the demoted box.
-    await user.click(screen.getByRole('button', { name: /i was right/i }))
+    await user.click(screen.getByRole('button', { name: /tôi trả lời đúng/i }))
     await waitFor(async () => {
       const row = (await loadProgress('set-1')).get('t1')
       expect(row?.box).toBe(3)
@@ -92,10 +92,10 @@ describe('Learn', () => {
   it('reveals the answer after a multiple-choice pick and records it', async () => {
     const user = userEvent.setup()
     render()
-    await screen.findByText(/choose the answer/i)
+    await screen.findByText(/chọn đáp án/i)
 
     await user.click(options()[0])
-    expect(await screen.findByRole('button', { name: /continue/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /tiếp tục/i })).toBeInTheDocument()
     await waitFor(async () => {
       expect((await loadProgress('set-1')).size).toBe(1)
     })
@@ -104,17 +104,17 @@ describe('Learn', () => {
   it('advances to the next question on continue', async () => {
     const user = userEvent.setup()
     render()
-    await screen.findByText(/1 of/i)
+    await screen.findByText(/câu 1 \//i)
 
     await user.click(options()[0])
-    await user.click(await screen.findByRole('button', { name: /continue/i }))
-    expect(await screen.findByText(/2 of/i)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /tiếp tục/i }))
+    expect(await screen.findByText(/câu 2 \//i)).toBeInTheDocument()
   })
 
   it('shows the mastered screen when nothing is left to learn', async () => {
     await Promise.all(ALL_TERMS.map((id) => setBox(id, 5)))
     render()
-    expect(await screen.findByText(/you've mastered this set/i)).toBeInTheDocument()
+    expect(await screen.findByText(/bạn đã thuộc cả bộ thẻ/i)).toBeInTheDocument()
   })
 
   it('refuses to run on a set with fewer than four terms', async () => {
@@ -126,6 +126,6 @@ describe('Learn', () => {
       ],
     })
     render()
-    expect(await screen.findByText(/needs at least 4 terms/i)).toBeInTheDocument()
+    expect(await screen.findByText(/cần ít nhất 4 thẻ/i)).toBeInTheDocument()
   })
 })

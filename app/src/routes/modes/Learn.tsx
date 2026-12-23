@@ -9,6 +9,7 @@ import { Button, ButtonLink, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useKeyboard } from '../../hooks/useKeyboard'
@@ -144,7 +145,7 @@ export default function Learn() {
     '3': () => question?.kind === 'choice' && !answered && pick(2),
     '4': () => question?.kind === 'choice' && !answered && pick(3),
     Enter: () => answered && void advance(),
-  })
+  }, !optionsOpen)
 
   function pick(optionIndex: number) {
     const choice = question?.choices[optionIndex]
@@ -161,14 +162,14 @@ export default function Learn() {
   return (
     <ModeChrome
       setId={id}
-      title="Learn"
+      title={t.modes.learn.label}
       subtitle={set.title}
       progress={{ value: mastery.mastered, max: mastery.total }}
       onSettings={() => setOptionsOpen(true)}
       actions={
         question && (
           <IconButton
-            label={question.term.starred ? 'Unstar this term' : 'Star this term'}
+            label={question.term.starred ? t.common.unstar : t.common.star}
             active={question.term.starred}
             onClick={async () => {
               await toggleStar(id, question.term.id)
@@ -185,13 +186,13 @@ export default function Learn() {
           {done ? (
             <ModeComplete
               key="done"
-              title="You've mastered this set"
-              body={`All ${mastery.total} terms are locked in. Try Test mode to prove it, or reset progress from the set page to run it again.`}
+              title={t.learn.doneTitle}
+              body={t.learn.doneBody(mastery.total)}
               actions={
                 <>
-                  <ButtonLink to={`/set/${id}/test`}>Take a test</ButtonLink>
+                  <ButtonLink to={`/set/${id}/test`}>{t.study.takeTest}</ButtonLink>
                   <Button variant="secondary" onClick={() => navigate(`/set/${id}`)}>
-                    Back to set
+                    {t.common.backToSet}
                   </Button>
                 </>
               }
@@ -216,11 +217,11 @@ export default function Learn() {
                 transition={{ duration: 0.2 }}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                    {question.kind === 'choice' ? 'Choose the answer' : 'Write the answer'}
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {question.kind === 'choice' ? t.study.choose : t.study.write}
                   </p>
-                  <p className="text-xs font-bold text-[var(--oq-text-faint)]">
-                    {cursor + 1} of {questions.length}
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {t.common.position(cursor + 1, questions.length)}
                   </p>
                 </div>
 
@@ -228,12 +229,13 @@ export default function Learn() {
                   <div className="flex items-start justify-between gap-4">
                     <p
                       data-testid="prompt"
+                      lang={promptSide === 'term' ? set.termLang : set.defLang}
                       className="text-xl font-semibold leading-snug sm:text-2xl"
                     >
                       {promptText}
                     </p>
                     <IconButton
-                      label="Read the prompt aloud"
+                      label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
                         speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
@@ -249,6 +251,7 @@ export default function Learn() {
                     <>
                       <ChoiceGrid
                         choices={question.choices}
+                        lang={promptSide === 'term' ? set.defLang : set.termLang}
                         side={promptSide === 'term' ? 'definition' : 'term'}
                         state={{
                           pickedId: answered?.pickedId,
@@ -265,13 +268,22 @@ export default function Learn() {
                         <motion.div
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
-                          className="mt-6 flex justify-end"
+                          className="mt-5 flex items-center justify-between gap-4"
                         >
-                          <Button onClick={() => void advance()}>
-                            Continue{' '}
-                <span aria-hidden className="ml-1 opacity-60">
-                  ↵
-                </span>
+                          <p
+                            role="status"
+                            className={
+                              'font-bold ' +
+                              (answered.grade === 'correct' ? 'text-mint-ink' : 'text-coral-ink')
+                            }
+                          >
+                            {answered.grade === 'correct' ? t.common.correct : t.common.incorrect}
+                          </p>
+                          <Button autoFocus onClick={() => void advance()}>
+                            {t.common.continue}{' '}
+                            <span aria-hidden className="ml-1 opacity-60">
+                              ↵
+                            </span>
                           </Button>
                         </motion.div>
                       )}
@@ -281,7 +293,8 @@ export default function Learn() {
                       autoFocusKey={`${question.term.id}-${cursor}`}
                       value={typed}
                       onChange={setTyped}
-                      hint="Press Enter to answer"
+                      lang={promptSide === 'term' ? set.defLang : set.termLang}
+                      hint={t.common.pressEnter}
                       onSubmit={() =>
                         void commit(grade(typed, expected, settings.typoTolerance))
                       }
@@ -297,24 +310,25 @@ export default function Learn() {
         </AnimatePresence>
       </div>
 
-      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title="Learn options">
+      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title={t.learn.options}>
         <div className="divide-y divide-[var(--oq-line)]">
           <div className="pb-4">
-            <p className="mb-2 text-sm font-semibold">Answer with</p>
+            <p className="mb-2 text-sm font-semibold">{t.common.answerWith}</p>
             <Segmented
               value={settings.promptSide === 'term' ? 'definition' : 'term'}
+              label={t.common.answerWith}
               onChange={(answerWith) =>
                 void update({ promptSide: answerWith === 'definition' ? 'term' : 'definition' })
               }
               options={[
-                { value: 'definition', label: 'Definitions' },
-                { value: 'term', label: 'Terms' },
+                { value: 'definition', label: t.common.definition },
+                { value: 'term', label: t.common.term },
               ]}
             />
           </div>
           <Toggle
-            label="Written questions only"
-            hint="Skip multiple choice and type every answer"
+            label={t.learn.writtenOnly}
+            hint={t.learn.writtenOnlyHint}
             checked={forceWritten}
             onChange={(v) => {
               setForceWritten(v)
@@ -322,8 +336,8 @@ export default function Learn() {
             }}
           />
           <Toggle
-            label="Starred terms only"
-            hint="Needs at least four starred terms"
+            label={t.common.starredOnly}
+            hint={t.study.starredNeedsFour}
             checked={starredOnly}
             onChange={(v) => {
               setStarredOnly(v)
@@ -331,8 +345,8 @@ export default function Learn() {
             }}
           />
           <Toggle
-            label="Forgive typos"
-            hint="Near misses warn instead of counting as wrong"
+            label={t.common.forgiveTypos}
+            hint={t.common.forgiveTyposHint}
             checked={settings.typoTolerance}
             onChange={(typoTolerance) => void update({ typoTolerance })}
           />

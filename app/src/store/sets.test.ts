@@ -39,7 +39,7 @@ describe('saveSet', () => {
       ],
     })
     expect(saved.terms).toHaveLength(1)
-    expect(saved.title).toBe('Untitled set')
+    expect(saved.title).toBe('Bộ thẻ chưa đặt tên')
   })
 
   it('round-trips through the database', async () => {
@@ -74,7 +74,7 @@ describe('duplicateSet', () => {
     const set = await makeSet()
     const copy = await duplicateSet(set.id)
     expect(copy?.id).not.toBe(set.id)
-    expect(copy?.title).toBe('Biology (copy)')
+    expect(copy?.title).toBe('Biology (bản sao)')
     expect(copy?.terms.map((t) => t.id)).not.toEqual(set.terms.map((t) => t.id))
     expect((await getSet(set.id))?.title).toBe('Biology')
   })

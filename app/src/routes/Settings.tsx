@@ -15,7 +15,7 @@ import {
   supportsFolderBackup,
   type FolderStatus,
 } from '../lib/folderBackup'
-import { pluralize } from '../lib/format'
+import { t } from '../i18n/vi'
 import {
   formatBytes,
   getStorageStatus,
@@ -28,9 +28,7 @@ import {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="mb-3 text-[11px] font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-        {title}
-      </h2>
+      <h2 className="mb-3 text-lg font-bold">{title}</h2>
       <div className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5">
         {children}
       </div>
@@ -65,7 +63,7 @@ export default function SettingsPage() {
     const result = await importBackup(await file.text())
     setMessage(
       result.ok
-        ? { tone: 'ok', text: `Imported ${pluralize(result.sets, 'set')}.` }
+        ? { tone: 'ok', text: t.settings.restored(result.sets) }
         : { tone: 'bad', text: result.error },
     )
     if (fileRef.current) fileRef.current.value = ''
@@ -73,144 +71,79 @@ export default function SettingsPage() {
 
   return (
     <Page width="max-w-2xl">
-      <h1 className="text-3xl font-extrabold">Settings</h1>
-      <p className="mt-1.5 text-sm text-[var(--oq-text-soft)]">
-        Everything here is stored on this device only.
-      </p>
+      <h1 className="text-2xl font-bold sm:text-3xl">{t.settings.title}</h1>
 
-      <Section title="Appearance">
-        <div className="flex items-center justify-between gap-6 py-4">
-          <span className="text-sm font-semibold">Theme</span>
+      <Section title={t.settings.appearance}>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+          <span className="text-sm font-semibold">{t.settings.theme}</span>
           <Segmented
             value={settings.theme}
+            label={t.settings.theme}
             onChange={(theme) => void update({ theme })}
             options={[
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-              { value: 'system', label: 'System' },
+              { value: 'light', label: t.settings.light },
+              { value: 'dark', label: t.settings.dark },
+              { value: 'system', label: t.settings.system },
             ]}
           />
         </div>
       </Section>
 
-      <Section title="Studying">
+      <Section title={t.settings.studying}>
         <div className="divide-y divide-[var(--oq-line)]">
-          <div className="flex items-center justify-between gap-6 py-4">
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">Front of card</span>
-              <span className="block text-xs text-[var(--oq-text-faint)]">
-                Which side modes show as the prompt
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-sm font-semibold">{t.settings.front}</span>
+              <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                {t.settings.frontHint}
               </span>
             </span>
             <Segmented
               value={settings.promptSide}
+              label={t.settings.front}
               onChange={(promptSide) => void update({ promptSide })}
               options={[
-                { value: 'term', label: 'Term' },
-                { value: 'definition', label: 'Definition' },
+                { value: 'term', label: t.common.term },
+                { value: 'definition', label: t.common.definition },
               ]}
             />
           </div>
           <Toggle
-            label="Forgive typos"
-            hint="A near miss warns instead of counting as wrong"
+            label={t.common.forgiveTypos}
+            hint={t.common.forgiveTyposHint}
             checked={settings.typoTolerance}
             onChange={(typoTolerance) => void update({ typoTolerance })}
           />
           <Toggle
-            label="Retype after a miss"
-            hint="In Write, copy the correct answer once before moving on"
+            label={t.common.retypeOnMiss}
+            hint={t.common.retypeOnMissHint}
             checked={settings.retypeOnMiss}
             onChange={(retypeOnMiss) => void update({ retypeOnMiss })}
           />
           <Toggle
-            label="Read prompts aloud"
-            hint="Uses your browser's built-in speech synthesis"
+            label={t.settings.readAloud}
+            hint={t.settings.readAloudHint}
             checked={settings.ttsEnabled}
             onChange={(ttsEnabled) => void update({ ttsEnabled })}
           />
           <Toggle
-            label="Shuffle by default"
+            label={t.settings.shuffle}
             checked={settings.shuffleDefault}
             onChange={(shuffleDefault) => void update({ shuffleDefault })}
           />
-          <Toggle
-            label="Remind me to back up"
-            hint="A weekly nudge while the library has no recent backup"
-            checked={settings.backupReminderDays > 0}
-            onChange={(on) => void update({ backupReminderDays: on ? 7 : 0 })}
-          />
         </div>
       </Section>
 
-      <Section title="Where your sets live">
+      <Section title={t.settings.data}>
         <div className="divide-y divide-[var(--oq-line)]">
-          <div className="py-4">
-            <p className="text-sm font-semibold">
-              Saved in this browser, on this device
-            </p>
-            <p className="mt-1 text-xs text-[var(--oq-text-soft)]">
-              Every tab and window of this browser sees the same sets. A
-              different browser on this device, and any other device, each keep
-              their own separate copy — moving between them means exporting a
-              backup below.
-            </p>
-          </div>
-
-          {storage && storage.durability !== 'unsupported' && (
-            <div className="flex flex-wrap items-center justify-between gap-4 py-4">
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">
-                  {storage.durability === 'persistent'
-                    ? 'Protected from automatic clean-up'
-                    : 'Not yet protected from automatic clean-up'}
-                </span>
-                <span className="block text-xs text-[var(--oq-text-faint)]">
-                  {storage.durability === 'persistent'
-                    ? 'Your browser has agreed to keep this data even when storage runs low.'
-                    : 'Your browser may clear this data if the device runs out of space.'}
-                  {storage.usage !== undefined && ` Using ${formatBytes(storage.usage)}.`}
-                </span>
-              </span>
-              {storage.durability === 'best-effort' && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={async () => {
-                    await requestPersistentStorage()
-                    setStorage(await getStorageStatus())
-                  }}
-                >
-                  Ask again
-                </Button>
-              )}
-            </div>
-          )}
-
-          {isIosBrowser() && !isInstalled() && (
-            <div className="py-4">
-              <p className="text-sm font-semibold text-[#8a6300]">
-                On iPhone and iPad, add OpenQuiz to your Home Screen
-              </p>
-              <p className="mt-1 text-xs text-[var(--oq-text-soft)]">
-                Safari deletes a website's saved data after seven days without
-                visiting it. Adding OpenQuiz to your Home Screen — Share, then
-                Add to Home Screen — exempts it from that, and it opens like an
-                app. Export a backup either way.
-              </p>
-            </div>
-          )}
-        </div>
-      </Section>
-
-      <Section title="Your data">
-        <div className="divide-y divide-[var(--oq-line)]">
+          <p className="py-4 text-[13px] text-[var(--oq-text-soft)]">{t.settings.dataWhere}</p>
           <div className="flex flex-wrap items-center justify-between gap-4 py-4">
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">Back up everything</span>
-              <span className="block text-xs text-[var(--oq-text-faint)]">
-                Sets, folders and progress as one JSON file —{' '}
-                {describeLastBackup(daysSinceBackup(settings.lastBackupAt, renderedAt))}
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-sm font-semibold">{t.settings.backup}</span>
+              <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                {t.settings.backupHint(
+                  describeLastBackup(daysSinceBackup(settings.lastBackupAt, renderedAt)),
+                )}
               </span>
             </span>
             <Button
@@ -221,28 +154,34 @@ export default function SettingsPage() {
                 await update({ lastBackupAt: Date.now() })
               }}
             >
-              Export
+              {t.settings.backupAction}
             </Button>
           </div>
 
+          <Toggle
+            label={t.settings.remind}
+            checked={settings.backupReminderDays > 0}
+            onChange={(on) => void update({ backupReminderDays: on ? 7 : 0 })}
+          />
+
           {supportsFolderBackup() && folder && folder.state !== 'unsupported' && (
             <div className="flex flex-wrap items-center justify-between gap-4 py-4">
-              <span className="min-w-0">
+              <span className="min-w-0 flex-1 basis-56">
                 <span className="block text-sm font-semibold">
-                  Keep a copy in a folder, updated automatically
+                  {t.settings.folder}
                 </span>
-                <span className="block text-xs text-[var(--oq-text-faint)]">
+                <span className="block text-[13px] text-[var(--oq-text-soft)]">
                   {folder.state === 'on'
-                    ? `Saving to "${folder.name}" every time a set changes. This copy survives clearing your browser.`
+                    ? t.settings.folderOn(folder.name ?? '')
                     : folder.state === 'needs-permission'
-                      ? `Your browser needs permission again to keep writing to "${folder.name}".`
-                      : 'Pick a folder once and OpenQuiz writes a backup file there on every change. Put it in iCloud Drive or Google Drive and it reaches your other devices too.'}
+                      ? t.settings.folderPermission(folder.name ?? '')
+                      : t.settings.folderOff}
                 </span>
               </span>
               <span className="flex gap-2">
                 {folder.state === 'needs-permission' && (
                   <Button size="sm" onClick={async () => setFolder(await reconnectFolder())}>
-                    Reconnect
+                    {t.settings.folderReconnect}
                   </Button>
                 )}
                 {folder.state === 'off' && (
@@ -251,7 +190,7 @@ export default function SettingsPage() {
                     size="sm"
                     onClick={async () => setFolder(await chooseFolder())}
                   >
-                    Choose folder
+                    {t.settings.folderChoose}
                   </Button>
                 )}
                 {folder.state === 'on' && (
@@ -263,7 +202,7 @@ export default function SettingsPage() {
                       setFolder(await getFolderStatus())
                     }}
                   >
-                    Stop
+                    {t.settings.folderStop}
                   </Button>
                 )}
               </span>
@@ -271,79 +210,125 @@ export default function SettingsPage() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 py-4">
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">Restore from a file</span>
-              <span className="block text-xs text-[var(--oq-text-faint)]">
-                A full backup, or a single exported set
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-sm font-semibold">{t.settings.restore}</span>
+              <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                {t.settings.restoreHint}
               </span>
             </span>
+            {/* The browser's own file control speaks the browser's language and
+                cannot be styled, so it sits behind a normal button. */}
             <input
               ref={fileRef}
               type="file"
               accept="application/json,.json"
-              aria-label="Backup file"
+              aria-label={t.settings.restoreField}
+              tabIndex={-1}
               onChange={(e) => void onFile(e.target.files?.[0])}
-              className="max-w-[220px] text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-soft file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-oq"
+              className="sr-only"
             />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 py-4">
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold">Delete everything</span>
-              <span className="block text-xs text-[var(--oq-text-faint)]">
-                Removes all sets and progress from this device
-              </span>
-            </span>
-            <Button variant="danger" size="sm" onClick={() => setConfirmWipe(true)}>
-              Delete all data
+            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
+              {t.settings.restoreAction}
             </Button>
           </div>
-        </div>
-      </Section>
 
       {message && (
         <p
           role="status"
           className={
-            'mt-5 rounded-lg px-4 py-3 text-sm font-semibold ' +
+            'my-4 rounded-lg px-4 py-3 text-sm font-semibold ' +
             (message.tone === 'ok'
-              ? 'bg-mint-soft text-[#12794a]'
-              : 'bg-coral-soft text-[#a63a28]')
+              ? 'bg-mint-soft text-mint-ink'
+              : 'bg-coral-soft text-coral-ink')
           }
         >
           {message.text}
         </p>
       )}
 
-      <p className="mt-10 text-center text-xs text-[var(--oq-text-faint)]">
-        OpenQuiz is open source and stores nothing outside this browser.
+          {storage && storage.durability !== 'unsupported' && (
+            <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+              <span className="min-w-0 flex-1 basis-56">
+                <span className="block text-sm font-semibold">
+                  {storage.durability === 'persistent'
+                    ? t.settings.protectedTitle
+                    : t.settings.unprotectedTitle}
+                </span>
+                <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                  {storage.durability === 'persistent'
+                    ? t.settings.protectedBody
+                    : t.settings.unprotectedBody}
+                  {storage.usage !== undefined && t.settings.usage(formatBytes(storage.usage).replace('.', ','))}
+                </span>
+              </span>
+              {storage.durability === 'best-effort' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    await requestPersistentStorage()
+                    setStorage(await getStorageStatus())
+                  }}
+                >
+                  {t.settings.askProtect}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {isIosBrowser() && !isInstalled() && (
+            <div className="py-4">
+              <p className="text-sm font-semibold text-lemon-ink">
+                {t.settings.iosTitle}
+              </p>
+              <p className="mt-1 text-[13px] text-[var(--oq-text-soft)]">
+                {t.settings.iosBody}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-sm font-semibold">{t.settings.wipe}</span>
+              <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                {t.settings.wipeHint}
+              </span>
+            </span>
+            <Button variant="danger" size="sm" onClick={() => setConfirmWipe(true)}>
+              {t.settings.wipeAction}
+            </Button>
+          </div>
+        </div>
+      </Section>
+
+      <p className="mt-10 text-center text-[13px] text-[var(--oq-text-soft)]">
+        {t.settings.credit}
       </p>
 
       <Modal
         open={confirmWipe}
         onClose={() => setConfirmWipe(false)}
-        title="Delete all data?"
+        title={t.settings.wipeTitle}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmWipe(false)}>
-              Cancel
+              {t.common.cancel}
             </Button>
             <Button
               variant="danger"
               onClick={async () => {
                 await wipeLibrary()
                 setConfirmWipe(false)
-                setMessage({ tone: 'ok', text: 'All data deleted from this device.' })
+                setMessage({ tone: 'ok', text: t.settings.wiped })
               }}
             >
-              Delete everything
+              {t.settings.wipeConfirm}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Every set, folder and piece of progress will be removed from this browser. There is no
-          cloud copy — export a backup first if you might want any of it back.
+          {t.settings.wipeBody}
         </p>
       </Modal>
     </Page>

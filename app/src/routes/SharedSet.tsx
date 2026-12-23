@@ -5,7 +5,7 @@ import { Page } from '../components/layout/AppShell'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { decodeSet, payloadToSet, type SharePayload } from '../lib/shareLink'
 import { saveSet } from '../store/sets'
-import { pluralize } from '../lib/format'
+import { t } from '../i18n/vi'
 
 /**
  * Receives a shared link. The set travels in the fragment, so it is already on
@@ -36,14 +36,13 @@ export default function SharedSet() {
   if (error) {
     return (
       <Page width="max-w-lg" className="text-center">
-        <h1 className="mt-12 text-2xl font-extrabold">This link didn't work</h1>
+        <h1 className="mt-12 text-2xl font-extrabold">{t.share.brokenTitle}</h1>
         <p className="mt-3 text-sm text-[var(--oq-text-soft)]">{error}</p>
         <p className="mt-2 text-sm text-[var(--oq-text-soft)]">
-          Links carry the whole set, so they can be broken by an app that shortens or wraps them.
-          Ask for it again, or have the sender export the set to a file instead.
+          {t.share.brokenBody}
         </p>
-        <ButtonLink to="/home" className="mt-8">
-          Go to your sets
+        <ButtonLink to="/" className="mt-8">
+          {t.share.goHome}
         </ButtonLink>
       </Page>
     )
@@ -54,15 +53,15 @@ export default function SharedSet() {
   return (
     <Page width="max-w-2xl">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-          Shared with you
+        <p className="text-xs font-bold text-[var(--oq-text-faint)]">
+          {t.share.received}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold">{preview.title}</h1>
         {preview.description && (
           <p className="mt-2 text-sm text-[var(--oq-text-soft)]">{preview.description}</p>
         )}
         <p className="mt-3 text-xs font-semibold text-[var(--oq-text-faint)]">
-          {pluralize(preview.terms.length, 'term')} · nothing is saved until you add it
+          {t.common.cards(preview.terms.length)} · {t.share.notSaved}
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
@@ -75,10 +74,10 @@ export default function SharedSet() {
               navigate(`/set/${saved.id}`, { replace: true })
             }}
           >
-            Add to my sets
+            {t.share.add}
           </Button>
-          <ButtonLink to="/home" variant="secondary" size="lg">
-            No thanks
+          <ButtonLink to="/" variant="secondary" size="lg">
+            {t.share.decline}
           </ButtonLink>
         </div>
 
@@ -88,7 +87,7 @@ export default function SharedSet() {
               key={term.id}
               className="grid gap-2 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3 sm:grid-cols-2"
             >
-              <span className="text-sm font-semibold">{term.term}</span>
+              <span lang={preview.termLang} className="font-semibold">{term.term}</span>
               <span className="text-sm text-[var(--oq-text-soft)]">{term.definition}</span>
             </li>
           ))}

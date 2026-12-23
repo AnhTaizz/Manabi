@@ -8,6 +8,7 @@ import { Button, ButtonLink, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useKeyboard } from '../../hooks/useKeyboard'
@@ -103,7 +104,7 @@ export default function Write() {
     void nextQuestion()
   }, [nextQuestion, result, retype, settings.retypeOnMiss])
 
-  useKeyboard({ Enter: () => result && onContinue() })
+  useKeyboard({ Enter: () => result && onContinue() }, !optionsOpen)
 
   if (loading) return <ModeLoading />
   if (!set) return <NotFound />
@@ -114,14 +115,14 @@ export default function Write() {
   return (
     <ModeChrome
       setId={id}
-      title="Write"
+      title={t.modes.write.label}
       subtitle={set.title}
       progress={{ value: mastery.mastered, max: mastery.total }}
       onSettings={() => setOptionsOpen(true)}
       actions={
         current && (
           <IconButton
-            label={current.starred ? 'Unstar this term' : 'Star this term'}
+            label={current.starred ? t.common.unstar : t.common.star}
             active={current.starred}
             onClick={async () => {
               await toggleStar(id, current.id)
@@ -138,13 +139,13 @@ export default function Write() {
           {done ? (
             <ModeComplete
               key="done"
-              title="Every term written from memory"
-              body={`All ${mastery.total} terms are mastered. Reset progress from the set page to run Write again.`}
+              title={t.write.doneTitle}
+              body={t.write.doneBody(mastery.total)}
               actions={
                 <>
-                  <ButtonLink to={`/set/${id}/test`}>Take a test</ButtonLink>
+                  <ButtonLink to={`/set/${id}/test`}>{t.study.takeTest}</ButtonLink>
                   <Button variant="secondary" onClick={() => navigate(`/set/${id}`)}>
-                    Back to set
+                    {t.common.backToSet}
                   </Button>
                 </>
               }
@@ -169,11 +170,11 @@ export default function Write() {
                 transition={{ duration: 0.2 }}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                    {retype ? 'Type the correct answer to continue' : 'Write the answer'}
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {retype ? t.write.retypePrompt : t.study.write}
                   </p>
-                  <p className="text-xs font-bold text-[var(--oq-text-faint)]">
-                    {cursor + 1} of {queue.length}
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {t.common.position(cursor + 1, queue.length)}
                   </p>
                 </div>
 
@@ -181,12 +182,13 @@ export default function Write() {
                   <div className="flex items-start justify-between gap-4">
                     <p
                       data-testid="prompt"
+                      lang={promptSide === 'term' ? set.termLang : set.defLang}
                       className="text-xl font-semibold leading-snug sm:text-2xl"
                     >
                       {retype ? expected : promptText}
                     </p>
                     <IconButton
-                      label="Read the prompt aloud"
+                      label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
                         speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
@@ -202,8 +204,9 @@ export default function Write() {
                     autoFocusKey={`${current.id}-${cursor}-${retype}`}
                     value={typed}
                     onChange={setTyped}
-                    hint={retype ? 'Copy it exactly' : 'Press Enter to answer'}
-                    placeholder={retype ? 'Type it out' : 'Type the answer'}
+                    lang={promptSide === 'term' ? set.defLang : set.termLang}
+                    hint={retype ? t.write.retypeHint : t.common.pressEnter}
+                    placeholder={retype ? t.write.retypePlaceholder : t.common.typeAnswer}
                     onSubmit={() => void submit()}
                     result={result ? { grade: result, expected } : undefined}
                     onOverride={async () => {
@@ -219,23 +222,24 @@ export default function Write() {
         </AnimatePresence>
       </div>
 
-      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title="Write options">
+      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title={t.write.options}>
         <div className="divide-y divide-[var(--oq-line)]">
           <div className="pb-4">
-            <p className="mb-2 text-sm font-semibold">Answer with</p>
+            <p className="mb-2 text-sm font-semibold">{t.common.answerWith}</p>
             <Segmented
               value={settings.promptSide === 'term' ? 'definition' : 'term'}
+              label={t.common.answerWith}
               onChange={(answerWith) =>
                 void update({ promptSide: answerWith === 'definition' ? 'term' : 'definition' })
               }
               options={[
-                { value: 'definition', label: 'Definitions' },
-                { value: 'term', label: 'Terms' },
+                { value: 'definition', label: t.common.definition },
+                { value: 'term', label: t.common.term },
               ]}
             />
           </div>
           <Toggle
-            label="Starred terms only"
+            label={t.common.starredOnly}
             checked={starredOnly}
             onChange={(v) => {
               setStarredOnly(v)
@@ -243,14 +247,14 @@ export default function Write() {
             }}
           />
           <Toggle
-            label="Forgive typos"
-            hint="Near misses warn instead of counting as wrong"
+            label={t.common.forgiveTypos}
+            hint={t.common.forgiveTyposHint}
             checked={settings.typoTolerance}
             onChange={(typoTolerance) => void update({ typoTolerance })}
           />
           <Toggle
-            label="Retype after a miss"
-            hint="Copy the correct answer once before moving on"
+            label={t.common.retypeOnMiss}
+            hint={t.common.retypeOnMissHint}
             checked={settings.retypeOnMiss}
             onChange={(retypeOnMiss) => void update({ retypeOnMiss })}
           />

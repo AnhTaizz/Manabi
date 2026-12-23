@@ -26,6 +26,19 @@ if (!('speechSynthesis' in window)) {
   })
 }
 
+// jsdom has no media queries. Nothing matches: light theme, not installed.
+if (typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (media: string) => ({
+      media,
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  })
+}
+
 // jsdom has no IntersectionObserver, which Motion needs for `whileInView`.
 // Report everything as visible so scroll-reveal content renders in tests.
 if (!('IntersectionObserver' in globalThis)) {

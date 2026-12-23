@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
-import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { t } from '../i18n/vi'
+import type { StudyMode } from '../lib/types'
 import {
   IconBrain,
   IconCards,
@@ -10,95 +11,72 @@ import {
   IconSpell,
   IconTest,
 } from './ui/Icon'
-import type { StudyMode } from '../lib/types'
 
-export interface ModeMeta {
+interface ModeMeta {
   mode: StudyMode
-  label: string
-  blurb: string
   icon: ReactNode
-  accent: string
 }
 
-export const MODES: ModeMeta[] = [
-  {
-    mode: 'flashcards',
-    label: 'Flashcards',
-    blurb: 'Flip through at your own pace',
-    icon: <IconCards />,
-    accent: '#4255ff',
-  },
-  {
-    mode: 'learn',
-    label: 'Learn',
-    blurb: 'Adaptive rounds until it sticks',
-    icon: <IconBrain />,
-    accent: '#7c5cff',
-  },
-  {
-    mode: 'write',
-    label: 'Write',
-    blurb: 'Type every answer from memory',
-    icon: <IconPencil />,
-    accent: '#0f9bd7',
-  },
-  {
-    mode: 'spell',
-    label: 'Spell',
-    blurb: 'Listen and type what you hear',
-    icon: <IconSpell />,
-    accent: '#21bf73',
-  },
-  {
-    mode: 'test',
-    label: 'Test',
-    blurb: 'A graded practice exam',
-    icon: <IconTest />,
-    accent: '#e0a800',
-  },
-  {
-    mode: 'match',
-    label: 'Match',
-    blurb: 'Pair them up against the clock',
-    icon: <IconMatch />,
-    accent: '#ff725b',
-  },
-  {
-    mode: 'gravity',
-    label: 'Gravity',
-    blurb: 'Answer before it hits the ground',
-    icon: <IconGravity />,
-    accent: '#c2418f',
-  },
+const STUDY: ModeMeta[] = [
+  { mode: 'flashcards', icon: <IconCards /> },
+  { mode: 'learn', icon: <IconBrain /> },
+  { mode: 'write', icon: <IconPencil /> },
+  { mode: 'spell', icon: <IconSpell /> },
+  { mode: 'test', icon: <IconTest /> },
 ]
 
+const GAMES: ModeMeta[] = [
+  { mode: 'match', icon: <IconMatch /> },
+  { mode: 'gravity', icon: <IconGravity /> },
+]
+
+const TILE =
+  'flex items-center gap-3 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] ' +
+  'transition-colors hover:border-indigo-oq active:bg-[var(--oq-surface-2)]'
+
+/** Studying first; the two games are still one tap away, just quieter. */
 export function ModeTiles({ setId }: { setId: string }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {MODES.map((meta, i) => (
-        <motion.div
-          key={meta.mode}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: i * 0.035, duration: 0.22 }}
-        >
-          <Link
-            to={`/set/${setId}/${meta.mode}`}
-            className="group flex h-full flex-col gap-1 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-4 transition-all hover:-translate-y-0.5 hover:oq-shadow-lg"
-          >
-            <span
-              className="grid h-9 w-9 place-items-center rounded-lg text-white transition-transform group-hover:scale-110"
-              style={{ background: meta.accent }}
+    <>
+      <section>
+        <h2 className="mb-3 text-lg font-bold">{t.set.study}</h2>
+        <div className="grid gap-2 md:grid-cols-5 md:gap-3">
+          {STUDY.map(({ mode, icon }) => (
+            <Link
+              key={mode}
+              to={`/set/${setId}/${mode}`}
+              className={`${TILE} px-4 py-3 md:flex-col md:items-start md:p-4`}
             >
-              {meta.icon}
-            </span>
-            <span className="mt-2 font-bold">{meta.label}</span>
-            <span className="text-[12px] leading-snug text-[var(--oq-text-faint)]">
-              {meta.blurb}
-            </span>
-          </Link>
-        </motion.div>
-      ))}
-    </div>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-soft text-indigo-ink">
+                {icon}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-bold">{t.modes[mode].label}</span>
+                <span className="block text-[13px] leading-snug text-[var(--oq-text-soft)]">
+                  {t.modes[mode].blurb}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--oq-text-soft)]">{t.set.games}</h2>
+        <div className="flex flex-wrap gap-2">
+          {GAMES.map(({ mode, icon }) => (
+            <Link
+              key={mode}
+              to={`/set/${setId}/${mode}`}
+              title={t.modes[mode].blurb}
+              className={`${TILE} touch-target px-4 py-2 text-sm font-semibold`}
+            >
+              <span className="text-[var(--oq-text-soft)]">{icon}</span>
+              {t.modes[mode].label}
+            </Link>
+          ))}
+        </div>
+      </section>
+    </>
   )
 }

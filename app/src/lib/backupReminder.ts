@@ -1,3 +1,4 @@
+import { t } from '../i18n/vi'
 import type { Settings } from './types'
 
 export interface ReminderState {
@@ -38,8 +39,8 @@ export function daysSinceBackup(lastBackupAt: number, now: number): number | nul
 }
 
 export function describeLastBackup(daysSince: number | null): string {
-  if (daysSince === null) return 'never backed up'
-  if (daysSince === 0) return 'backed up today'
-  if (daysSince === 1) return 'backed up yesterday'
-  return `backed up ${daysSince} days ago`
+  if (daysSince === null) return t.backup.never
+  if (daysSince === 0) return t.backup.today
+  if (daysSince === 1) return t.backup.yesterday
+  return t.backup.daysAgo(daysSince)
 }

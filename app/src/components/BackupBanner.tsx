@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync'
 import { useSettings } from '../store/useSettings'
 import { listSets } from '../store/sets'
 import { backupLibrary } from '../store/backup'
+import { t } from '../i18n/vi'
 import { backupReminder, describeLastBackup } from '../lib/backupReminder'
 
 /**
@@ -40,16 +41,15 @@ export function BackupBanner() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
       className="oq-gutter mx-auto mt-6 w-full max-w-[1200px]"
-      aria-label="Back up your sets"
+      aria-label={t.backup.region}
     >
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-lemon bg-[#fff6d9] px-5 py-4 [[data-theme=dark]_&]:bg-[var(--oq-surface)]">
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-lemon bg-lemon-soft px-5 py-4">
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold text-[#8a6300] [[data-theme=dark]_&]:text-lemon">
-            Your sets have no backup
+          <span className="block text-sm font-bold text-lemon-ink">
+            {t.backup.title}
           </span>
           <span className="mt-0.5 block text-xs text-[var(--oq-text-soft)]">
-            They live only in this browser — {describeLastBackup(state.daysSince)}. Saving a file
-            takes a second and is the only way to get them back if this browser is cleared.
+            {describeLastBackup(state.daysSince)} {t.backup.body}
           </span>
         </span>
         <Button
@@ -63,9 +63,9 @@ export function BackupBanner() {
             setSaving(false)
           }}
         >
-          Back up now
+          {t.backup.action}
         </Button>
-        <IconButton label="Not now" size="sm" onClick={() => setSnoozed(true)}>
+        <IconButton label={t.backup.later} size="sm" onClick={() => setSnoozed(true)}>
           <IconClose width={16} height={16} />
         </IconButton>
       </div>

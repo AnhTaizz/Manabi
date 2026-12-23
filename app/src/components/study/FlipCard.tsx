@@ -10,6 +10,8 @@ interface FlipCardProps {
   topLeft?: ReactNode
   topRight?: ReactNode
   className?: string
+  /** What flipping will show; names the card for screen readers. */
+  label: string
   /** -1 came from the left, 1 from the right. Drives the slide-in. */
   direction?: number
 }
@@ -30,6 +32,7 @@ export function FlipCard({
   topLeft,
   topRight,
   className,
+  label,
   direction = 1,
 }: FlipCardProps) {
   return (
@@ -39,27 +42,37 @@ export function FlipCard({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: direction * -90 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-      className={clsx('perspective-1000 w-full', className)}
+      className={clsx('perspective-1000 relative w-full', className)}
     >
+      {/* Outside the card: a button inside a button is unreachable by keyboard,
+          and on the front face alone they vanished once the card flipped. */}
+      <span className="absolute left-4 top-4 z-10 flex gap-1">{topLeft}</span>
+      <span className="absolute right-4 top-4 z-10 flex gap-1">{topRight}</span>
       <motion.div
         role="button"
         tabIndex={0}
-        aria-label={flipped ? 'Show term' : 'Show definition'}
+        aria-label={label}
         onClick={onFlip}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onFlip()
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          // Handled here, so the page-level shortcut must not flip it back.
+          e.preventDefault()
+          e.stopPropagation()
+          onFlip()
         }}
         animate={{ rotateY: flipped ? 180 : 0 }}
         transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
         whileHover={{ scale: 1.004 }}
-        className="preserve-3d relative h-[clamp(320px,52svh,460px)] w-full cursor-pointer outline-none"
+        className="preserve-3d relative h-[clamp(320px,52svh,460px)] w-full cursor-pointer rounded-2xl"
       >
-        <div className={FACE}>
-          <span className="absolute left-4 top-4 flex gap-1">{topLeft}</span>
-          <span className="absolute right-4 top-4 flex gap-1">{topRight}</span>
+        <div className={FACE} aria-hidden={flipped}>
           {front}
         </div>
-        <div className={clsx(FACE, 'rotate-y-180')} style={{ transform: 'rotateY(180deg)' }}>
+        <div
+          className={clsx(FACE, 'rotate-y-180')}
+          aria-hidden={!flipped}
+          style={{ transform: 'rotateY(180deg)' }}
+        >
           {back}
         </div>
       </motion.div>
@@ -67,7 +80,7 @@ export function FlipCard({
   )
 }
 
-export function CardText({ children }: { children: ReactNode }) {
+export function CardText({ children, lang }: { children: ReactNode; lang?: string }) {
   const text = String(children ?? '')
   const size =
     text.length > 220
@@ -77,6 +90,7 @@ export function CardText({ children }: { children: ReactNode }) {
         : 'text-2xl sm:text-4xl'
   return (
     <p
+      lang={lang}
       className={clsx(
         'max-h-full overflow-y-auto text-center font-semibold leading-snug no-scrollbar',
         size,

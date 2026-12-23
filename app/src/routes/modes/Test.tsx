@@ -1,13 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type KeyboardEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { Modal } from '../../components/ui/Modal'
 import { ProgressRing } from '../../components/ui/Progress'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconCheck, IconClose } from '../../components/ui/Icon'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer, recordModeStats } from '../../store/progress'
@@ -24,7 +26,6 @@ import {
 } from '../../lib/buildTest'
 import { grade } from '../../lib/grade'
 
-
 type Answers = Record<string, string>
 /** Matching answers are keyed `${questionId}:${promptTermId}` -> answer term id. */
 type Matches = Record<string, string>
@@ -36,11 +37,29 @@ interface Marked {
 }
 
 const TYPE_LABELS: Array<{ value: QuestionType; label: string }> = [
-  { value: 'written', label: 'Written' },
-  { value: 'choice', label: 'Multiple choice' },
-  { value: 'trueFalse', label: 'True / false' },
-  { value: 'matching', label: 'Matching' },
+  { value: 'written', label: t.test.written },
+  { value: 'choice', label: t.test.choice },
+  { value: 'trueFalse', label: t.test.trueFalse },
+  { value: 'matching', label: t.test.matching },
 ]
+
+/**
+ * Enter in a written answer moves on to the next question. Left to the browser
+ * it submits the form, which handed in a whole test after the first word.
+ */
+function moveOnEnter(e: KeyboardEvent<HTMLFormElement>) {
+  if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
+  if (e.nativeEvent.isComposing) return
+  e.preventDefault()
+  const form = e.currentTarget
+  const cards = [...form.querySelectorAll('fieldset')]
+  const next = cards[cards.indexOf(e.target.closest('fieldset')!) + 1]
+  const target =
+    next?.querySelector<HTMLElement>('input, select, button') ??
+    form.querySelector<HTMLElement>('button[type="submit"]')
+  target?.focus()
+  target?.scrollIntoView?.({ block: 'center' })
+}
 
 export default function Test() {
   const { id = '' } = useParams()
@@ -56,12 +75,13 @@ export default function Test() {
   const [answers, setAnswers] = useState<Answers>({})
   const [matches, setMatches] = useState<Matches>({})
   const [marked, setMarked] = useState<Marked | null>(null)
+  const [asking, setAsking] = useState<'blanks' | 'exit' | 'options' | null>(null)
 
   const maxQuestions = Math.min(50, set?.terms.length ?? 0)
 
   const start = useCallback(() => {
     if (!set) return
-    setQuestions(buildTest(set.terms, { ...config, questionCount: Math.min(config.questionCount, maxQuestions) }))
+    setQuestions(buildTest(set.terms, { ...config, questionCount: Math.max(1, Math.min(config.questionCount, maxQuestions)) }))
     setAnswers({})
     setMatches({})
     setMarked(null)
@@ -69,6 +89,7 @@ export default function Test() {
 
   const submit = useCallback(async () => {
     if (!questions) return
+    setAsking(null)
     const perQuestion: Marked['perQuestion'] = new Map()
     let correct = 0
 
@@ -114,11 +135,15 @@ export default function Test() {
           : answers[q.id] !== undefined && answers[q.id] !== '',
       ).length
     : 0
+  const blanks = (questions?.length ?? 0) - answeredCount
+  const inProgress = Boolean(questions) && !marked && answeredCount > 0
+  const leave = () => navigate(`/set/${id}`)
 
   return (
     <ModeChrome
       setId={id}
-      title="Test"
+      title={t.modes.test.label}
+      onExit={() => (inProgress ? setAsking('exit') : leave())}
       subtitle={set.title}
       progress={questions && !marked ? { value: answeredCount, max: questions.length } : undefined}
     >
@@ -127,6 +152,7 @@ export default function Test() {
           <ConfigScreen
             config={config}
             maxQuestions={maxQuestions}
+            hasStarred={set.terms.some((term) => term.starred)}
             onChange={setConfig}
             onStart={start}
           />
@@ -137,13 +163,15 @@ export default function Test() {
             answers={answers}
             matches={matches}
             onRetake={() => setQuestions(null)}
-            onBack={() => navigate(`/set/${id}`)}
+            onBack={leave}
           />
         ) : (
           <form
+            onKeyDown={moveOnEnter}
             onSubmit={(e) => {
               e.preventDefault()
-              void submit()
+              if (blanks > 0) setAsking('blanks')
+              else void submit()
             }}
           >
             <div className="space-y-5">
@@ -164,20 +192,55 @@ export default function Test() {
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--oq-line)] pt-6">
               <p className="text-sm text-[var(--oq-text-soft)]">
-                {answeredCount} of {questions.length} answered
+                {t.test.answered(answeredCount, questions.length)}
               </p>
               <div className="flex gap-3">
-                <Button type="button" variant="ghost" onClick={() => setQuestions(null)}>
-                  Change options
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => (inProgress ? setAsking('options') : setQuestions(null))}
+                >
+                  {t.test.changeOptions}
                 </Button>
                 <Button type="submit" size="lg">
-                  Submit test
+                  {t.test.submit}
                 </Button>
               </div>
             </div>
           </form>
         )}
       </div>
+
+      <Modal
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title={asking === 'blanks' ? t.test.blankTitle : t.test.leaveTitle}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAsking(null)}>
+              {t.test.keepWorking}
+            </Button>
+            {asking === 'blanks' ? (
+              <Button onClick={() => void submit()}>{t.test.submit}</Button>
+            ) : (
+              <Button
+                variant="danger"
+                onClick={() => {
+                  if (asking === 'exit') leave()
+                  else setQuestions(null)
+                  setAsking(null)
+                }}
+              >
+                {t.test.leave}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          {asking === 'blanks' ? t.test.blankBody(blanks) : t.test.leaveBody(answeredCount)}
+        </p>
+      </Modal>
     </ModeChrome>
   )
 }
@@ -185,11 +248,13 @@ export default function Test() {
 function ConfigScreen({
   config,
   maxQuestions,
+  hasStarred,
   onChange,
   onStart,
 }: {
   config: TestConfig
   maxQuestions: number
+  hasStarred: boolean
   onChange: (config: TestConfig) => void
   onStart: () => void
 }) {
@@ -201,14 +266,14 @@ function ConfigScreen({
       animate={{ opacity: 1, y: 0 }}
       className="mx-auto max-w-lg rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-7 py-8 oq-shadow"
     >
-      <h1 className="text-2xl font-extrabold">Set up your test</h1>
+      <h1 className="text-2xl font-bold">{t.test.setup}</h1>
       <p className="mt-1.5 text-sm text-[var(--oq-text-soft)]">
-        Questions are generated fresh each time, and no term is used twice.
+        {t.test.setupBody}
       </p>
 
       <div className="mt-7 space-y-6">
-        <label className="block">
-          <span className="text-sm font-semibold">Questions</span>
+        <div>
+          <p className="text-sm font-semibold">{t.test.count}</p>
           <div className="mt-2 flex items-center gap-4">
             <input
               type="range"
@@ -217,7 +282,7 @@ function ConfigScreen({
               value={Math.min(config.questionCount, maxQuestions)}
               onChange={(e) => onChange({ ...config, questionCount: Number(e.target.value) })}
               className="flex-1 accent-indigo-oq"
-              aria-label="Number of questions"
+              aria-label={t.test.countSlider}
             />
             <Input
               type="number"
@@ -225,17 +290,17 @@ function ConfigScreen({
               max={maxQuestions}
               value={Math.min(config.questionCount, maxQuestions)}
               onChange={(e) => onChange({ ...config, questionCount: Number(e.target.value) })}
-              aria-label="Question count"
+              aria-label={t.test.count}
               className="!w-20 !py-2 text-center"
             />
           </div>
           <span className="mt-1 block text-xs text-[var(--oq-text-faint)]">
-            {maxQuestions} available in this set
+            {t.test.countAvailable(maxQuestions)}
           </span>
-        </label>
+        </div>
 
         <fieldset>
-          <legend className="text-sm font-semibold">Question types</legend>
+          <legend className="text-sm font-semibold">{t.test.types}</legend>
           <div className="mt-2 divide-y divide-[var(--oq-line)]">
             {TYPE_LABELS.map((type) => (
               <Toggle
@@ -249,37 +314,38 @@ function ConfigScreen({
             ))}
           </div>
           {noTypes && (
-            <p role="alert" className="mt-2 text-xs font-semibold text-coral">
-              Pick at least one question type.
+            <p role="alert" className="mt-2 text-xs font-semibold text-coral-ink">
+              {t.test.needType}
             </p>
           )}
         </fieldset>
 
         <div>
-          <p className="mb-2 text-sm font-semibold">Answer with</p>
+          <p className="mb-2 text-sm font-semibold">{t.common.answerWith}</p>
           <Segmented
             value={config.promptSide === 'term' ? 'definition' : 'term'}
+            label={t.common.answerWith}
             onChange={(answerWith) =>
               onChange({ ...config, promptSide: answerWith === 'definition' ? 'term' : 'definition' })
             }
             options={[
-              { value: 'definition', label: 'Definitions' },
-              { value: 'term', label: 'Terms' },
+              { value: 'definition', label: t.common.definition },
+              { value: 'term', label: t.common.term },
             ]}
           />
         </div>
 
-        <div className="divide-y divide-[var(--oq-line)] border-t border-[var(--oq-line)]">
+        {hasStarred && (
           <Toggle
-            label="Starred terms only"
+            label={t.common.starredOnly}
             checked={config.starredOnly}
             onChange={(starredOnly) => onChange({ ...config, starredOnly })}
           />
-        </div>
+        )}
       </div>
 
       <Button size="lg" block className="mt-8" onClick={onStart} disabled={noTypes}>
-        Start test
+        {t.test.start}
       </Button>
     </motion.div>
   )
@@ -307,13 +373,13 @@ function QuestionCard({
       transition={{ delay: Math.min(index, 8) * 0.03, duration: 0.2 }}
       className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-6 py-6 oq-shadow"
     >
-      <legend className="px-1 text-[11px] font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-        Question {index + 1}
+      <legend className="px-1 text-[13px] font-semibold text-[var(--oq-text-soft)]">
+        {t.test.question(index + 1)}
       </legend>
 
       {question.type === 'matching' ? (
         <>
-          <p className="mb-4 text-sm font-semibold">Match each prompt with its answer.</p>
+          <p className="mb-4 text-sm font-semibold">{t.test.matchPrompt}</p>
           <div className="space-y-3">
             {question.prompts.map((prompt) => (
               <div key={prompt.id} className="grid items-center gap-3 sm:grid-cols-2">
@@ -323,10 +389,10 @@ function QuestionCard({
                 <select
                   value={matches[`${question.id}:${prompt.id}`] ?? ''}
                   onChange={(e) => onMatch(prompt.id, e.target.value)}
-                  aria-label={`Answer for ${sideText(prompt, question.promptSide)}`}
+                  aria-label={t.test.answerFor(sideText(prompt, question.promptSide))}
                   className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-base pointer-fine:text-sm"
                 >
-                  <option value="">Choose…</option>
+                  <option value="">{t.test.choosePlaceholder}</option>
                   {question.answers.map((answer) => (
                     <option key={answer.id} value={answer.id}>
                       {sideText(answer, answerSide(question.promptSide))}
@@ -345,8 +411,11 @@ function QuestionCard({
             <Input
               value={answers[question.id] ?? ''}
               onChange={(e) => onAnswer(e.target.value)}
-              placeholder="Type the answer"
-              aria-label={`Answer for question ${index + 1}`}
+              placeholder={t.common.typeAnswer}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-label={t.test.answerN(index + 1)}
               className="mt-4"
             />
           )}
@@ -362,7 +431,7 @@ function QuestionCard({
                     onClick={() => onAnswer(choice.id)}
                     aria-pressed={picked}
                     className={clsx(
-                      'rounded-xl border-2 px-4 py-3 text-left text-sm font-medium transition-colors',
+                      'rounded-xl border-2 px-4 py-3 text-left text-base leading-snug transition-colors sm:text-[15px]',
                       picked
                         ? 'border-indigo-oq bg-indigo-soft'
                         : 'border-[var(--oq-line)] hover:border-indigo-oq',
@@ -377,13 +446,14 @@ function QuestionCard({
 
           {question.type === 'trueFalse' && (
             <>
-              <p className="mt-3 rounded-lg bg-[var(--oq-bg)] px-4 py-3 text-sm">
+              <p className="mt-3 rounded-lg bg-[var(--oq-bg)] px-4 py-3 text-base">
                 {question.shown}
               </p>
-              <div className="mt-4 flex gap-3">
+              <p className="mt-3 text-sm text-[var(--oq-text-soft)]">{t.test.isThisRight}</p>
+              <div className="mt-2 flex gap-3">
                 {[
-                  { value: 'true', label: 'True' },
-                  { value: 'false', label: 'False' },
+                  { value: 'true', label: t.test.true },
+                  { value: 'false', label: t.test.false },
                 ].map((option) => {
                   const picked = answers[question.id] === option.value
                   return (
@@ -437,28 +507,28 @@ function Results({
         animate={{ opacity: 1, scale: 1 }}
         className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
       >
-        <h1 className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-          Your results
+        <h1 className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+          {t.test.results}
         </h1>
         <div className="mt-6 flex justify-center">
           <ProgressRing value={percent} color={tone}>
             <div>
-              <p className="text-3xl font-extrabold">{percent}%</p>
+              <p className="text-3xl font-bold">{percent}%</p>
               <p className="text-xs font-semibold text-[var(--oq-text-faint)]">
-                {marked.correct}/{marked.total}
+                {t.test.correctCount(marked.correct, marked.total)}
               </p>
             </div>
           </ProgressRing>
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button onClick={onRetake}>Take a new test</Button>
+          <Button onClick={onRetake}>{t.test.retake}</Button>
           <Button variant="secondary" onClick={onBack}>
-            Back to set
+            {t.common.backToSet}
           </Button>
         </div>
       </motion.div>
 
-      <h2 className="mt-10 mb-4 text-lg font-bold">Review</h2>
+      <h2 className="mt-10 mb-4 text-lg font-bold">{t.test.review}</h2>
       <div className="space-y-4">
         <AnimatePresence>
           {questions.map((question, index) => {
@@ -478,14 +548,13 @@ function Results({
                           <span className="font-semibold">
                             {sideText(prompt, question.promptSide)}
                           </span>
-                          <span className={ok ? 'text-mint' : 'text-coral'}>
+                          <span className={ok ? 'text-mint-ink' : 'text-coral-ink'}>
                             {' → '}
-                            {picked ? sideText(picked, side) : 'no answer'}
+                            {picked ? sideText(picked, side) : t.test.noAnswer}
                           </span>
                           {!ok && (
                             <span className="text-[var(--oq-text-soft)]">
-                              {' (correct: '}
-                              {sideText(prompt, side)})
+                              {t.test.correctIs(sideText(prompt, side))}
                             </span>
                           )}
                         </div>
@@ -503,15 +572,15 @@ function Results({
               question.type === 'choice'
                 ? (() => {
                     const picked = question.choices.find((c) => c.id === given)
-                    return picked ? sideText(picked, answerSide(question.promptSide)) : 'no answer'
+                    return picked ? sideText(picked, answerSide(question.promptSide)) : t.test.noAnswer
                   })()
                 : question.type === 'trueFalse'
                   ? given === ''
-                    ? 'no answer'
+                    ? t.test.noAnswer
                     : given === 'true'
-                      ? 'True'
-                      : 'False'
-                  : given || 'no answer'
+                      ? t.test.true
+                      : t.test.false
+                  : given || t.test.noAnswer
 
             return (
               <ReviewCard key={question.id} index={index} ok={ok}>
@@ -520,19 +589,19 @@ function Results({
                   <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{question.shown}</p>
                 )}
                 <p className="mt-2 text-sm">
-                  <span className="text-[var(--oq-text-faint)]">You said: </span>
-                  <span className={ok ? 'text-mint' : 'text-coral'}>
+                  <span className="text-[var(--oq-text-faint)]">{t.test.youSaid}</span>
+                  <span className={ok ? 'text-mint-ink' : 'text-coral-ink'}>
                     {shownGiven}
                   </span>
                 </p>
                 {!ok && (
                   <p className="mt-1 text-sm">
-                    <span className="text-[var(--oq-text-faint)]">Correct: </span>
+                    <span className="text-[var(--oq-text-faint)]">{t.test.correctLabel}</span>
                     <span className="font-semibold">
                       {question.type === 'trueFalse'
                         ? question.isTrue
-                          ? 'True'
-                          : 'False'
+                          ? t.test.true
+                          : t.test.false
                         : question.expected}
                     </span>
                   </p>
@@ -565,16 +634,16 @@ function ReviewCard({
         ok ? 'border-l-mint' : 'border-l-coral',
       )}
     >
-      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--oq-text-soft)]">
         <span
           className={clsx(
-            'grid h-5 w-5 place-items-center rounded-full text-white',
-            ok ? 'bg-mint' : 'bg-coral',
+            'grid h-5 w-5 place-items-center rounded-full text-[var(--oq-surface)]',
+            ok ? 'bg-mint-ink' : 'bg-coral-ink',
           )}
         >
           {ok ? <IconCheck width={12} height={12} /> : <IconClose width={12} height={12} />}
         </span>
-        Question {index + 1}
+        {t.test.question(index + 1)}
       </div>
       {children}
     </motion.div>

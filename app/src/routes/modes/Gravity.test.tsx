@@ -31,7 +31,7 @@ beforeEach(async () => {
 const render = () => renderAtSetRoute(<Gravity />, 'gravity')
 
 const startGame = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(await screen.findByRole('button', { name: /start game/i }))
+  await user.click(await screen.findByRole('button', { name: /bắt đầu chơi/i }))
 }
 
 /** The definition of whichever term is currently falling. */
@@ -42,7 +42,7 @@ async function fallingAnswer(): Promise<string> {
   return answer!
 }
 
-const input = () => screen.getByLabelText(/type the answer/i)
+const input = () => screen.getByLabelText(/nhập đáp án/i)
 
 /** Reads the current prompt, answers it, and waits for the next term. */
 async function answerCurrent(user: ReturnType<typeof userEvent.setup>) {
@@ -54,8 +54,8 @@ async function answerCurrent(user: ReturnType<typeof userEvent.setup>) {
 describe('Gravity', () => {
   it('opens on a start screen with a difficulty picker', async () => {
     render()
-    expect(await screen.findByRole('button', { name: /start game/i })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Normal' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /bắt đầu chơi/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Vừa' })).toBeInTheDocument()
   })
 
   it('drops a term and scores a correct answer', async () => {
@@ -80,7 +80,7 @@ describe('Gravity', () => {
     await user.type(input(), 'definitely not it{Enter}')
 
     expect(screen.getByTestId('falling-prompt')).toHaveTextContent(before!)
-    expect(screen.getByLabelText(/3 lives left/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/còn 3 mạng/i)).toBeInTheDocument()
     expect(screen.getByText('0')).toBeInTheDocument()
   })
 
@@ -105,7 +105,7 @@ describe('Gravity', () => {
 
     for (let i = 0; i < 5; i++) await answerCurrent(user)
 
-    expect(await screen.findByText('Lv 2')).toBeInTheDocument()
+    expect(await screen.findByText('Cấp 2')).toBeInTheDocument()
   })
 
   it('costs a life when a term reaches the ground', async () => {
@@ -114,7 +114,7 @@ describe('Gravity', () => {
     render()
     await startGame(user)
 
-    expect(await screen.findByLabelText(/2 lives left/i)).toBeInTheDocument()
+    expect(await screen.findByLabelText(/còn 2 mạng/i)).toBeInTheDocument()
   })
 
   it('ends the game after three misses and records the score', async () => {
@@ -123,7 +123,7 @@ describe('Gravity', () => {
     render()
     await startGame(user)
 
-    expect(await screen.findByText(/game over|new high score/i)).toBeInTheDocument()
+    expect(await screen.findByText(/kết thúc|điểm cao mới/i)).toBeInTheDocument()
     await waitFor(async () => {
       expect((await loadModeStats('set-1')).get('gravity')?.plays).toBe(1)
     })
@@ -132,7 +132,7 @@ describe('Gravity', () => {
   it('shows an existing high score on the start screen', async () => {
     await recordModeStats('set-1', 'gravity', { score: 4200 })
     render()
-    expect(await screen.findByText(/high score:/i)).toBeInTheDocument()
-    expect(screen.getByText((4200).toLocaleString())).toBeInTheDocument()
+    expect(await screen.findByText(/điểm cao nhất:/i)).toBeInTheDocument()
+    expect(screen.getByText('4.200')).toBeInTheDocument()
   })
 })

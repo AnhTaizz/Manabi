@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import type { ComponentProps, InputHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 const FIELD =
   'w-full rounded-lg bg-[var(--oq-surface)] px-4 py-3 text-[var(--oq-text)] ' +
@@ -27,7 +27,7 @@ export function UnderlineInput({
   caption,
   className,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { caption?: string }) {
+}: ComponentProps<'input'> & { caption?: string }) {
   return (
     <label className="block w-full">
       <input
@@ -40,7 +40,7 @@ export function UnderlineInput({
         {...rest}
       />
       {caption && (
-        <span className="mt-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--oq-text-faint)] peer-focus:text-indigo-oq">
+        <span className="mt-1.5 block text-xs font-semibold text-[var(--oq-text-faint)] peer-focus:text-indigo-ink">
           {caption}
         </span>
       )}

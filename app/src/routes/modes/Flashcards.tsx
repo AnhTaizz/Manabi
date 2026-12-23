@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
@@ -12,16 +12,14 @@ import {
   IconCheck,
   IconClose,
   IconPause,
-  IconPlay,
-  IconShuffle,
   IconSound,
   IconStar,
-  IconUndo,
 } from '../../components/ui/Icon'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useDeck, useStudySet } from '../../hooks/useStudySet'
 import { useKeyboard } from '../../hooks/useKeyboard'
-import { setKnown } from '../../store/progress'
+import { recordModeStats, setKnown } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { speak } from '../../lib/tts'
@@ -43,7 +41,6 @@ export default function Flashcards() {
   const [seed, setSeed] = useState(1)
   const [autoplay, setAutoplay] = useState(false)
   const [optionsOpen, setOptionsOpen] = useState(false)
-  const [sortMode, setSortMode] = useState(false)
   const [sorted, setSorted] = useState<Sorted>({})
   /** When set, the deck is narrowed to just these ids (review-what-you-missed). */
   const [restrictIds, setRestrictIds] = useState<string[] | null>(null)
@@ -60,7 +57,22 @@ export default function Flashcards() {
   const promptSide: PromptSide = settings.promptSide
   const frontText = current ? (promptSide === 'term' ? current.term : current.definition) : ''
   const backText = current ? (promptSide === 'term' ? current.definition : current.term) : ''
-  const frontLang = set ? (promptSide === 'term' ? set.termLang : set.defLang) : 'en-US'
+  const frontLang = promptSide === 'term' ? set?.termLang : set?.defLang
+  const backLang = promptSide === 'term' ? set?.defLang : set?.termLang
+  const frontName = promptSide === 'term' ? t.common.term : t.common.definition
+  const backName = promptSide === 'term' ? t.common.definition : t.common.term
+
+  const readAloud = () => {
+    if (current) speak(flipped ? backText : frontText, (flipped ? backLang : frontLang) ?? 'en-US')
+  }
+
+  // A first flip is what counts as having studied, not just opening the page.
+  const counted = useRef(false)
+  useEffect(() => {
+    if (!flipped || counted.current) return
+    counted.current = true
+    void recordModeStats(id, 'flashcards', {})
+  }, [flipped, id])
 
   const tally = useMemo(() => {
     const values = Object.values(sorted)
@@ -118,15 +130,18 @@ export default function Flashcards() {
     return () => clearTimeout(timer)
   }, [autoplay, flipped, current, finished, go])
 
-  useKeyboard({
+  useKeyboard(
+    {
     ArrowLeft: () => go(-1),
     ArrowRight: () => go(1),
     ' ': () => setFlipped((f) => !f),
     Enter: () => setFlipped((f) => !f),
-    a: () => sortMode && void sortCurrent('learning'),
-    d: () => sortMode && void sortCurrent('known'),
-    s: () => current && speak(frontText, frontLang),
-  })
+    a: () => void sortCurrent('learning'),
+    d: () => void sortCurrent('known'),
+    s: readAloud,
+    },
+    !optionsOpen,
+  )
 
   if (loading) return <ModeLoading />
   if (!set) return <NotFound />
@@ -135,46 +150,19 @@ export default function Flashcards() {
   return (
     <ModeChrome
       setId={id}
-      title="Flashcards"
+      title={t.modes.flashcards.label}
       subtitle={set.title}
       progress={{ value: Math.min(index, deck.length), max: deck.length }}
       onSettings={() => setOptionsOpen(true)}
       actions={
-        <>
-          <IconButton
-            label={shuffled ? 'Turn shuffle off' : 'Shuffle cards'}
-            active={shuffled}
-            onClick={() => {
-              setShuffled((s) => !s)
-              setSeed(Date.now() % 100000)
-              setIndex(0)
-              setFlipped(false)
-            }}
-          >
-            <IconShuffle />
+        autoplay && (
+          <IconButton label={t.flashcards.pause} active onClick={() => setAutoplay(false)}>
+            <IconPause />
           </IconButton>
-          <IconButton
-            label={autoplay ? 'Pause autoplay' : 'Play cards automatically'}
-            active={autoplay}
-            onClick={() => setAutoplay((p) => !p)}
-          >
-            {autoplay ? <IconPause /> : <IconPlay />}
-          </IconButton>
-        </>
+        )
       }
     >
       <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-10 sm:px-6">
-        {sortMode && !finished && (
-          <div className="mb-4 flex items-center justify-between text-sm font-bold">
-            <span className="rounded-full bg-coral-soft px-3 py-1 text-[#a63a28]">
-              {tally.learning} still learning
-            </span>
-            <span className="rounded-full bg-mint-soft px-3 py-1 text-[#12794a]">
-              {tally.known} know
-            </span>
-          </div>
-        )}
-
         <div className="relative flex flex-1 items-center">
           <AnimatePresence mode="wait" custom={direction}>
             {finished ? (
@@ -184,25 +172,21 @@ export default function Flashcards() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="w-full rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-14 text-center oq-shadow"
               >
-                <h2 className="text-2xl font-extrabold">You finished the deck</h2>
-                {sortMode ? (
-                  <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
-                    {tally.known} known · {tally.learning} still learning
-                  </p>
-                ) : (
-                  <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
-                    {deck.length} cards reviewed
-                  </p>
-                )}
+                <h2 className="text-2xl font-bold">{t.flashcards.done}</h2>
+                <p className="mt-3 text-[var(--oq-text-soft)]">
+                  {tally.known + tally.learning > 0
+                    ? t.flashcards.tally(tally.known, tally.learning)
+                    : t.flashcards.reviewed(deck.length)}
+                </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                  <Button onClick={() => restart()}>Study again</Button>
+                  <Button onClick={() => restart()}>{t.flashcards.again}</Button>
                   {tally.learning > 0 && (
                     <Button variant="secondary" onClick={() => restart(true)}>
-                      Review the {tally.learning} you missed
+                      {t.flashcards.reviewMissed(tally.learning)}
                     </Button>
                   )}
                   <Button variant="ghost" onClick={() => navigate(`/set/${id}/learn`)}>
-                    Try Learn mode
+                    {t.flashcards.tryLearn}
                   </Button>
                 </div>
               </motion.div>
@@ -210,28 +194,29 @@ export default function Flashcards() {
               current && (
                 <FlipCard
                   key={current.id}
+                  label={`${flipped ? backName : frontName}: ${flipped ? backText : frontText}. ${
+                    (promptSide === 'term') === flipped
+                      ? t.flashcards.showTerm
+                      : t.flashcards.showDefinition
+                  }`}
                   direction={direction}
                   flipped={flipped}
                   onFlip={() => setFlipped((f) => !f)}
                   topLeft={
                     <IconButton
-                      label="Read aloud"
+                      label={t.common.readAloud}
                       size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        speak(flipped ? backText : frontText, frontLang)
-                      }}
+                      onClick={readAloud}
                     >
                       <IconSound width={18} height={18} />
                     </IconButton>
                   }
                   topRight={
                     <IconButton
-                      label={current.starred ? 'Unstar this card' : 'Star this card'}
+                      label={current.starred ? t.common.unstar : t.common.star}
                       size="sm"
                       active={current.starred}
-                      onClick={async (e) => {
-                        e.stopPropagation()
+                      onClick={async () => {
                         await toggleStar(id, current.id)
                         await reloadSet()
                       }}
@@ -241,21 +226,21 @@ export default function Flashcards() {
                   }
                   front={
                     <>
-                      <span className="absolute top-16 text-[11px] font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                        {promptSide === 'term' ? 'Term' : 'Definition'}
+                      <span className="absolute top-6 text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                        {frontName}
                       </span>
-                      <CardText>{frontText}</CardText>
-                      <span className="absolute bottom-6 text-xs text-[var(--oq-text-faint)]">
-                        Click or press Space to flip
+                      <CardText lang={frontLang}>{frontText}</CardText>
+                      <span className="absolute bottom-5 text-[13px] text-[var(--oq-text-faint)]">
+                        {t.flashcards.flipHint}
                       </span>
                     </>
                   }
                   back={
                     <>
-                      <span className="absolute top-16 text-[11px] font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                        {promptSide === 'term' ? 'Definition' : 'Term'}
+                      <span className="absolute top-6 text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                        {backName}
                       </span>
-                      <CardText>{backText}</CardText>
+                      <CardText lang={backLang}>{backText}</CardText>
                     </>
                   }
                 />
@@ -265,93 +250,78 @@ export default function Flashcards() {
         </div>
 
         {!finished && (
-          <div className="mt-6">
-            {sortMode ? (
-              <div className="flex items-center justify-center gap-4">
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  className="!border-coral !text-coral !shadow-[0_4px_0_0_var(--color-coral)]"
-                  icon={<IconClose />}
-                  onClick={() => void sortCurrent('learning')}
-                >
-                  Still learning
-                </Button>
-                <span className="text-sm font-bold text-[var(--oq-text-faint)]">
-                  {Math.min(index + 1, deck.length)} / {deck.length}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  className="!border-mint !text-mint !shadow-[0_4px_0_0_var(--color-mint)]"
-                  icon={<IconCheck />}
-                  onClick={() => void sortCurrent('known')}
-                >
-                  Know it
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-center gap-6">
-                <IconButton
-                  label="Previous card"
-                  onClick={() => go(-1)}
-                  disabled={index === 0}
-                  className="!h-12 !w-12 border border-[var(--oq-line)]"
-                >
-                  <IconArrowLeft />
-                </IconButton>
-                <span className="min-w-[72px] text-center text-sm font-bold">
-                  {Math.min(index + 1, deck.length)} / {deck.length}
-                </span>
-                <IconButton
-                  label="Next card"
-                  onClick={() => go(1)}
-                  className="!h-12 !w-12 border border-[var(--oq-line)]"
-                >
-                  <IconArrowRight />
-                </IconButton>
-              </div>
-            )}
-
-            <div className="mt-5 flex items-center justify-center gap-2">
-              <button
-                onClick={() => {
-                  setSortMode((s) => !s)
-                  setSorted({})
-                }}
-                className="rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--oq-text-soft)] hover:bg-[var(--oq-surface)]"
+          <div className="mx-auto mt-6 w-full max-w-md">
+            <div className="flex gap-3">
+              <Button
+                variant="secondary"
+                size="lg"
+                className="flex-1 !px-3"
+                icon={<IconClose className="text-coral-ink" />}
+                onClick={() => void sortCurrent('learning')}
               >
-                {sortMode ? 'Just flip through' : 'Sort by Know / Still learning'}
-              </button>
-              {index > 0 && (
-                <button
-                  onClick={() => restart()}
-                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--oq-text-soft)] hover:bg-[var(--oq-surface)]"
-                >
-                  <IconUndo width={14} height={14} /> Start over
-                </button>
-              )}
+                {t.flashcards.notYet}
+              </Button>
+              <Button
+                variant="secondary"
+                size="lg"
+                className="flex-1 !px-3"
+                icon={<IconCheck className="text-mint-ink" />}
+                onClick={() => void sortCurrent('known')}
+              >
+                {t.flashcards.known}
+              </Button>
             </div>
+            <div className="mt-4 flex items-center justify-between">
+              <IconButton
+                label={t.flashcards.previous}
+                onClick={() => go(-1)}
+                disabled={index === 0}
+                className="!h-12 !w-12 border border-[var(--oq-line)]"
+              >
+                <IconArrowLeft />
+              </IconButton>
+              <span className="text-center text-sm">
+                <span className="block font-bold tabular-nums">
+                  {index + 1} / {deck.length}
+                </span>
+                {tally.known + tally.learning > 0 && (
+                  <span className="text-[13px] text-[var(--oq-text-soft)]">
+                    {t.flashcards.tally(tally.known, tally.learning)}
+                  </span>
+                )}
+              </span>
+              <IconButton
+                label={t.flashcards.next}
+                onClick={() => go(1)}
+                className="!h-12 !w-12 border border-[var(--oq-line)]"
+              >
+                <IconArrowRight />
+              </IconButton>
+            </div>
+            <p className="mt-4 text-center text-[13px] text-[var(--oq-text-soft)] pointer-coarse:hidden">
+              {t.flashcards.keyHint}
+            </p>
           </div>
         )}
       </div>
 
-      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title="Options">
+      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title={t.common.options}>
         <div className="divide-y divide-[var(--oq-line)]">
           <div className="pb-4">
-            <p className="mb-2 text-sm font-semibold">Front of card</p>
+            <p className="mb-2 text-sm font-semibold">{t.flashcards.frontSide}</p>
             <Segmented
               value={settings.promptSide}
+              label={t.flashcards.frontSide}
               onChange={(promptSide) => void update({ promptSide })}
               options={[
-                { value: 'term', label: 'Term' },
-                { value: 'definition', label: 'Definition' },
+                { value: 'term', label: t.common.term },
+                { value: 'definition', label: t.common.definition },
               ]}
             />
           </div>
           <Toggle
-            label="Shuffle"
-            hint="Randomise the order of the deck"
+            label={t.flashcards.shuffle}
+            hint={t.flashcards.shuffleHint}
             checked={shuffled}
             onChange={(v) => {
               setShuffled(v)
@@ -360,8 +330,8 @@ export default function Flashcards() {
             }}
           />
           <Toggle
-            label="Starred terms only"
-            hint="Skip everything you haven't starred"
+            label={t.common.starredOnly}
+            hint={t.flashcards.starredHint}
             checked={starredOnly}
             onChange={(v) => {
               setStarredOnly(v)
@@ -369,8 +339,8 @@ export default function Flashcards() {
             }}
           />
           <Toggle
-            label="Autoplay"
-            hint="Flip and advance automatically"
+            label={t.flashcards.autoplay}
+            hint={t.flashcards.autoplayHint}
             checked={autoplay}
             onChange={setAutoplay}
           />

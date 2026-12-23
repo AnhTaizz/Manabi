@@ -1,3 +1,4 @@
+import { t } from '../i18n/vi'
 import { newId } from './id'
 import type { StudySet, Term } from './types'
 
@@ -116,7 +117,7 @@ function isPayload(value: unknown): value is SharePayload {
 
 export async function decodeSet(fragment: string): Promise<DecodeResult> {
   const raw = fragment.startsWith('#') ? fragment.slice(1) : fragment
-  if (!raw) return { ok: false, error: 'That link has no set in it.' }
+  if (!raw) return { ok: false, error: t.share.errorEmpty }
   try {
     const bytes = fromBase64Url(raw.slice(1))
     const json =
@@ -125,12 +126,12 @@ export async function decodeSet(fragment: string): Promise<DecodeResult> {
         : raw[0] === 'p'
           ? new TextDecoder().decode(bytes)
           : null
-    if (json === null) return { ok: false, error: "That link isn't an OpenQuiz set." }
+    if (json === null) return { ok: false, error: t.share.errorNotSet }
     const parsed: unknown = JSON.parse(json)
-    if (!isPayload(parsed)) return { ok: false, error: "That link isn't an OpenQuiz set." }
+    if (!isPayload(parsed)) return { ok: false, error: t.share.errorNotSet }
     return { ok: true, payload: parsed }
   } catch {
-    return { ok: false, error: 'That link looks damaged — it may have been cut short.' }
+    return { ok: false, error: t.share.errorDamaged }
   }
 }
 
@@ -142,7 +143,7 @@ export function payloadToSet(payload: SharePayload): StudySet {
     .map(([term, definition]) => ({ id: newId(), term, definition, starred: false }))
   return {
     id: newId(),
-    title: payload.t.trim() || 'Shared set',
+    title: payload.t.trim() || t.set.shared,
     description: typeof payload.d === 'string' ? payload.d : '',
     terms,
     termLang: typeof payload.tl === 'string' ? payload.tl : 'en-US',

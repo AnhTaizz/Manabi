@@ -8,7 +8,9 @@ import { Button, ButtonLink } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound } from '../../components/ui/Icon'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
+import { useKeyboard } from '../../hooks/useKeyboard'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
@@ -81,6 +83,8 @@ export default function Spell() {
     }
   }, [advance, answer, current, id, phase, typed])
 
+  useKeyboard({ Enter: advance }, phase === 'wrong' && !optionsOpen)
+
   const restart = useCallback(
     (onlyMissed: boolean) => {
       const next = onlyMissed ? missed : shuffle(set?.terms ?? [])
@@ -101,15 +105,15 @@ export default function Spell() {
   return (
     <ModeChrome
       setId={id}
-      title="Spell"
+      title={t.modes.spell.label}
       subtitle={set.title}
       progress={{ value: Math.min(cursor, queue.length), max: queue.length }}
       onSettings={() => setOptionsOpen(true)}
     >
       <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-4 py-8 sm:px-6">
         {!ttsSupported() && (
-          <p className="mb-6 rounded-lg bg-[#fff6d9] px-4 py-3 text-sm font-semibold text-[#8a6300]">
-            This browser has no speech synthesis, so the prompt is shown instead of spoken.
+          <p className="mb-6 rounded-lg bg-lemon-soft px-4 py-3 text-sm font-semibold text-lemon-ink">
+            {t.spell.noSpeech}
           </p>
         )}
 
@@ -117,20 +121,20 @@ export default function Spell() {
           {finished ? (
             <ModeComplete
               key="done"
-              title={missed.length === 0 ? 'Perfect spelling' : 'Round finished'}
-              body={`${correctCount} of ${queue.length} spelled correctly.`}
+              title={missed.length === 0 ? t.spell.perfect : t.spell.finished}
+              body={t.spell.score(correctCount, queue.length)}
               actions={
                 <>
                   {missed.length > 0 && (
                     <Button onClick={() => restart(true)}>
-                      Practise the {missed.length} you missed
+                      {t.spell.practiseMissed(missed.length)}
                     </Button>
                   )}
                   <Button variant="secondary" onClick={() => restart(false)}>
-                    Start over
+                    {t.spell.startOver}
                   </Button>
                   <ButtonLink to={`/set/${id}`} variant="ghost">
-                    Back to set
+                    {t.common.backToSet}
                   </ButtonLink>
                 </>
               }
@@ -145,11 +149,11 @@ export default function Spell() {
                 transition={{ duration: 0.18 }}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                    Spell what you hear
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {t.spell.prompt}
                   </p>
-                  <p className="text-xs font-bold text-[var(--oq-text-faint)]">
-                    {cursor + 1} of {queue.length}
+                  <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                    {t.common.position(cursor + 1, queue.length)}
                   </p>
                 </div>
 
@@ -157,7 +161,7 @@ export default function Spell() {
                   <button
                     type="button"
                     onClick={say}
-                    aria-label="Play the audio again"
+                    aria-label={t.spell.replay}
                     className={clsx(
                       'grid h-20 w-20 place-items-center rounded-full bg-indigo-oq text-white transition-transform hover:scale-105',
                       phase === 'listening' && 'animate-pulse-ring',
@@ -166,10 +170,12 @@ export default function Spell() {
                     <IconSound width={32} height={32} />
                   </button>
                   <p className="mt-4 text-xs text-[var(--oq-text-faint)]">
-                    Click to hear it again
+                    {t.spell.replayHint}
                   </p>
                   {!ttsSupported() && (
-                    <p className="mt-4 text-xl font-semibold">{answer}</p>
+                    <p lang={lang} className="mt-4 text-xl font-semibold">
+                      {answer}
+                    </p>
                   )}
                   <p
                     data-testid="spell-hint"
@@ -189,9 +195,9 @@ export default function Spell() {
                 >
                   <label
                     htmlFor="spell-input"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-[var(--oq-text-faint)]"
+                    className="block text-[13px] font-semibold text-[var(--oq-text-soft)]"
                   >
-                    Type what you hear
+                    {t.spell.field}
                   </label>
                   {phase === 'wrong' ? (
                     <p className="mt-1 text-lg font-semibold tracking-wide">
@@ -199,7 +205,7 @@ export default function Spell() {
                         <span
                           key={i}
                           className={clsx(
-                            d.ok ? '' : 'rounded bg-coral px-0.5 text-white',
+                            d.ok ? '' : 'rounded bg-coral-ink px-0.5 text-[var(--oq-surface)]',
                           )}
                         >
                           {d.char}
@@ -214,15 +220,17 @@ export default function Spell() {
                       readOnly={phase !== 'listening'}
                       onChange={(e) => setTyped(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key !== 'Enter') return
+                        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
                         e.preventDefault()
                         void submit()
                       }}
+                      lang={lang}
+                      autoCapitalize="off"
                       autoComplete="off"
                       autoCorrect="off"
                       spellCheck={false}
                       className="mt-1 w-full bg-transparent text-lg font-semibold outline-none placeholder:font-normal placeholder:text-[var(--oq-text-faint)]"
-                      placeholder="Start typing"
+                      placeholder={t.spell.placeholder}
                     />
                   )}
                 </div>
@@ -234,13 +242,15 @@ export default function Spell() {
                     className="mt-4"
                     role="status"
                   >
-                    <p className="text-sm font-bold text-[#a63a28]">The correct spelling is</p>
-                    <p className="mt-1 text-lg font-semibold">{answer}</p>
-                    <Button className="mt-4" onClick={advance}>
-                      Continue{' '}
-                <span aria-hidden className="ml-1 opacity-60">
-                  ↵
-                </span>
+                    <p className="text-sm font-bold text-coral-ink">{t.spell.correctSpelling}</p>
+                    <p lang={lang} className="mt-1 text-lg font-semibold">
+                      {answer}
+                    </p>
+                    <Button autoFocus className="mt-4" onClick={advance}>
+                      {t.common.continue}{' '}
+                      <span aria-hidden className="ml-1 opacity-60">
+                        ↵
+                      </span>
                     </Button>
                   </motion.div>
                 )}
@@ -248,10 +258,10 @@ export default function Spell() {
                 {phase === 'listening' && (
                   <div className="mt-4 flex items-center justify-between gap-4">
                     <span className="text-xs text-[var(--oq-text-faint)]">
-                      Press Enter to check
+                      {t.spell.pressEnter}
                     </span>
                     <Button onClick={() => void submit()} disabled={!typed.trim()}>
-                      Check
+                      {t.spell.check}
                     </Button>
                   </div>
                 )}
@@ -261,34 +271,36 @@ export default function Spell() {
         </AnimatePresence>
       </div>
 
-      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title="Spell options">
+      <Modal open={optionsOpen} onClose={() => setOptionsOpen(false)} title={t.spell.options}>
         <div className="divide-y divide-[var(--oq-line)]">
           <div className="pb-4">
-            <p className="mb-2 text-sm font-semibold">Spell the</p>
+            <p className="mb-2 text-sm font-semibold">{t.spell.side}</p>
             <Segmented
               value={settings.promptSide}
+              label={t.spell.side}
               onChange={(promptSide) => void update({ promptSide })}
               options={[
-                { value: 'term', label: 'Term' },
-                { value: 'definition', label: 'Definition' },
+                { value: 'term', label: t.common.term },
+                { value: 'definition', label: t.common.definition },
               ]}
             />
           </div>
           <div className="py-4">
-            <p className="mb-2 text-sm font-semibold">Speech speed</p>
+            <p className="mb-2 text-sm font-semibold">{t.spell.speed}</p>
             <Segmented
               value={String(rate)}
+              label={t.spell.speed}
               onChange={(v) => setRate(Number(v))}
               options={[
-                { value: '0.6', label: 'Slow' },
-                { value: '1', label: 'Normal' },
-                { value: '1.4', label: 'Fast' },
+                { value: '0.6', label: t.spell.slow },
+                { value: '1', label: t.spell.normal },
+                { value: '1.4', label: t.spell.fast },
               ]}
             />
           </div>
           <Toggle
-            label="Read prompts aloud"
-            hint="Turn off to spell from the written hint alone"
+            label={t.spell.autoRead}
+            hint={t.spell.autoReadHint}
             checked={settings.ttsEnabled}
             onChange={(ttsEnabled) => void update({ ttsEnabled })}
           />

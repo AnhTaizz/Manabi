@@ -5,12 +5,14 @@ import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Toggle'
+import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useStudySet } from '../../hooks/useStudySet'
 import { useAsync } from '../../hooks/useAsync'
 import { loadModeStats, recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
 import { grade } from '../../lib/grade'
+import { formatNumber } from '../../lib/format'
 import { shuffle } from '../../lib/shuffle'
 import {
   STARTING_LIVES,
@@ -184,10 +186,10 @@ export default function Gravity() {
         phase === 'playing' && (
           <div className="flex items-center gap-3 text-sm font-bold">
             <span className="rounded-full bg-[var(--oq-surface)] px-3 py-1.5 tabular-nums">
-              {score.toLocaleString()}
+              {formatNumber(score)}
             </span>
-            <span className="rounded-full bg-[var(--oq-surface)] px-3 py-1.5">Lv {level}</span>
-            <span aria-label={`${lives} lives left`} className="tracking-widest">
+            <span className="rounded-full bg-[var(--oq-surface)] px-3 py-1.5">{t.gravity.level(level)}</span>
+            <span role="img" aria-label={t.gravity.lives(lives)} className="tracking-widest">
               {'♥'.repeat(lives)}
               <span className="opacity-25">{'♥'.repeat(STARTING_LIVES - lives)}</span>
             </span>
@@ -205,30 +207,30 @@ export default function Gravity() {
               exit={{ opacity: 0 }}
               className="m-auto max-w-md rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
             >
-              <h1 className="text-2xl font-extrabold">Gravity</h1>
+              <h1 className="text-2xl font-bold">Gravity</h1>
               <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
-                Type the answer before the term hits the ground. Three lives, and everything
-                speeds up every {TERMS_PER_LEVEL} answers.
+                {t.gravity.intro(TERMS_PER_LEVEL)}
               </p>
               <div className="mt-6 flex justify-center">
                 <Segmented
                   value={difficulty}
                   onChange={setDifficulty}
+                  label={t.gravity.difficulty}
                   options={[
-                    { value: 'easy', label: 'Easy' },
-                    { value: 'normal', label: 'Normal' },
-                    { value: 'hard', label: 'Hard' },
+                    { value: 'easy', label: t.gravity.easy },
+                    { value: 'normal', label: t.gravity.normal },
+                    { value: 'hard', label: t.gravity.hard },
                   ]}
                 />
               </div>
               {best !== undefined && (
                 <p className="mt-5 text-sm font-bold">
-                  High score:{' '}
-                  <span className="text-indigo-oq">{best.toLocaleString()}</span>
+                  {t.gravity.highScore}{' '}
+                  <span className="text-indigo-ink">{formatNumber(best)}</span>
                 </p>
               )}
               <Button size="lg" className="mt-6" onClick={start}>
-                Start game
+                {t.gravity.start}
               </Button>
             </motion.div>
           )}
@@ -240,25 +242,25 @@ export default function Gravity() {
               animate={{ opacity: 1, scale: 1 }}
               className="m-auto max-w-md rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-10 text-center oq-shadow"
             >
-              <p className="text-xs font-bold uppercase tracking-widest text-[var(--oq-text-faint)]">
-                {isBest ? 'New high score' : 'Game over'}
+              <p className="text-[13px] font-semibold text-[var(--oq-text-soft)]">
+                {isBest ? t.gravity.newBest : t.gravity.over}
               </p>
               <p className="mt-3 text-5xl font-extrabold tabular-nums">
-                {score.toLocaleString()}
+                {formatNumber(score)}
               </p>
               <p className="mt-2 text-sm text-[var(--oq-text-soft)]">
-                {answeredCount} answered · reached level {level}
+                {t.gravity.summary(answeredCount, level)}
               </p>
               {lastMissed && (
                 <p className="mt-4 rounded-lg bg-[var(--oq-bg)] px-4 py-3 text-sm">
                   <span className="font-semibold">{lastMissed.term}</span>
-                  <span className="text-[var(--oq-text-soft)]"> — {lastMissed.definition}</span>
+                  <span className="text-[var(--oq-text-soft)]">: {lastMissed.definition}</span>
                 </p>
               )}
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <Button onClick={start}>Play again</Button>
+                <Button onClick={start}>{t.gravity.again}</Button>
                 <ButtonLink to={`/set/${id}`} variant="secondary">
-                  Back to set
+                  {t.common.backToSet}
                 </ButtonLink>
               </div>
             </motion.div>
@@ -292,16 +294,17 @@ export default function Gravity() {
                   >
                     <div
                       className={clsx(
-                        'mx-auto w-fit max-w-[85%] rounded-xl px-5 py-3 text-center oq-shadow',
+                        'w-fit rounded-xl px-5 py-3 text-center oq-shadow',
                         'bg-indigo-oq text-white',
                       )}
                       style={{
-                        marginLeft: `${8 + falling.lane * 26}%`,
-                        marginRight: 'auto',
+                        // Long prompts stay in the first lane, where they fit.
+                        marginLeft: `${promptText.length > 24 ? 0 : falling.lane * 28}%`,
                       }}
                     >
                       <span
                         data-testid="falling-prompt"
+                        lang={promptSide === 'term' ? set.termLang : set.defLang}
                         className="text-base font-semibold sm:text-lg"
                       >
                         {promptText}
@@ -314,16 +317,16 @@ export default function Gravity() {
                   <motion.p
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="absolute inset-x-0 bottom-3 text-center text-sm font-bold text-[#a63a28]"
+                    className="absolute inset-x-0 bottom-3 text-center text-sm font-bold text-coral-ink"
                   >
-                    {lastMissed.term} — {lastMissed.definition}
+                    {lastMissed.term}: {lastMissed.definition}
                   </motion.p>
                 )}
               </div>
 
               <div className="mt-4">
                 <label htmlFor="gravity-input" className="sr-only">
-                  Type the answer
+                  {t.gravity.field}
                 </label>
                 <input
                   id="gravity-input"
@@ -331,11 +334,13 @@ export default function Gravity() {
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key !== 'Enter') return
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
                     e.preventDefault()
                     void submit()
                   }}
-                  placeholder="Type the answer and press Enter"
+                  placeholder={t.gravity.placeholder}
+                  lang={promptSide === 'term' ? set.defLang : set.termLang}
+                  autoCapitalize="off"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}

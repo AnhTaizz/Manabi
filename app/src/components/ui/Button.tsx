@@ -32,11 +32,11 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary:
     'bg-[var(--oq-raised)] text-[var(--oq-text)] border border-[var(--oq-line)] shadow-[0_4px_0_0_var(--oq-line)] hover:bg-[var(--oq-surface-2)] active:translate-y-[4px] active:shadow-none',
   outline:
-    'bg-transparent text-indigo-oq border-2 border-indigo-oq hover:bg-indigo-soft active:scale-[0.98]',
+    'bg-transparent text-indigo-ink border-2 border-indigo-oq hover:bg-indigo-soft active:scale-[0.98]',
   ghost:
     'bg-transparent text-[var(--oq-text)] hover:bg-[var(--oq-surface-2)] active:scale-[0.98]',
   danger:
-    'bg-coral text-white shadow-[0_4px_0_0_#c2452f] hover:brightness-105 active:translate-y-[4px] active:shadow-none',
+    'bg-[#c2412c] text-white shadow-[0_4px_0_0_#8f2d1e] hover:brightness-105 active:translate-y-[4px] active:shadow-none',
 }
 
 const BASE =
@@ -128,7 +128,7 @@ export function IconButton({
         'active:bg-[var(--oq-line)] active:text-[var(--oq-text)]',
         'disabled:opacity-40 disabled:pointer-events-none',
         size === 'sm' ? 'h-8 w-8' : 'h-10 w-10',
-        active && 'text-indigo-oq',
+        active && 'text-indigo-ink',
         className,
       )}
       {...rest}

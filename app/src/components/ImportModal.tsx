@@ -1,29 +1,30 @@
 import { useMemo, useState } from 'react'
+import { t } from '../i18n/vi'
 import { Button } from './ui/Button'
 import { Modal } from './ui/Modal'
 import { Input, Textarea } from './ui/Input'
 import {
   DEFAULT_IMPORT_OPTIONS,
   parseImport,
+  suggestSeparator,
   type ImportOptions,
   type RowSeparator,
   type TermSeparator,
 } from '../lib/parseImport'
 import type { Term } from '../lib/types'
-import { pluralize } from '../lib/format'
 
 const TERM_CHOICES: Array<{ value: TermSeparator; label: string }> = [
-  { value: 'tab', label: 'Tab' },
-  { value: 'comma', label: 'Comma' },
-  { value: 'dash', label: 'Dash' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'tab', label: t.import.tab },
+  { value: 'comma', label: t.import.comma },
+  { value: 'dash', label: t.import.dash },
+  { value: 'custom', label: t.import.custom },
 ]
 
 const ROW_CHOICES: Array<{ value: RowSeparator; label: string }> = [
-  { value: 'newline', label: 'New line' },
-  { value: 'blankline', label: 'Blank line' },
-  { value: 'semicolon', label: 'Semicolon' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'newline', label: t.import.newline },
+  { value: 'blankline', label: t.import.blankline },
+  { value: 'semicolon', label: t.import.semicolon },
+  { value: 'custom', label: t.import.custom },
 ]
 
 function Radios<T extends string>({
@@ -39,7 +40,7 @@ function Radios<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--oq-text-faint)]">
+      <legend className="mb-2 text-xs font-bold text-[var(--oq-text-faint)]">
         {legend}
       </legend>
       <div className="flex flex-wrap gap-2">
@@ -52,7 +53,7 @@ function Radios<T extends string>({
             className={
               'touch-target rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition-colors active:bg-[var(--oq-surface-2)] ' +
               (value === choice.value
-                ? 'border-indigo-oq bg-indigo-soft text-indigo-oq'
+                ? 'border-indigo-oq bg-indigo-soft text-indigo-ink'
                 : 'border-[var(--oq-line)] text-[var(--oq-text-soft)] hover:text-[var(--oq-text)]')
             }
           >
@@ -63,6 +64,8 @@ function Radios<T extends string>({
     </fieldset>
   )
 }
+
+const PREVIEW_ROWS = 40
 
 export function ImportModal({
   open,
@@ -78,6 +81,9 @@ export function ImportModal({
 
   const preview = useMemo(() => parseImport(text, options), [text, options])
 
+  const missing = preview.filter((term) => !term.definition).length
+  const suggestion = useMemo(() => suggestSeparator(preview), [preview])
+
   const commit = () => {
     if (preview.length === 0) return
     onImport(preview)
@@ -89,36 +95,40 @@ export function ImportModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Import terms"
+      title={t.import.title}
       width="max-w-2xl"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button onClick={commit} disabled={preview.length === 0}>
-            Import {preview.length > 0 ? pluralize(preview.length, 'term') : 'terms'}
+            {preview.length > 0 ? t.import.submitN(preview.length) : t.import.submit}
           </Button>
         </>
       }
     >
       <p className="mb-3 text-sm text-[var(--oq-text-soft)]">
-        Paste your data below. Copying straight out of a spreadsheet already uses tabs and new
-        lines.
+        {t.import.intro}
       </p>
+      <details className="mb-4 rounded-lg border border-[var(--oq-line)] px-4 text-sm">
+        <summary className="cursor-pointer py-2.5 font-semibold">{t.import.aiSummary}</summary>
+        <p className="text-[var(--oq-text-soft)]">{t.import.aiBody}</p>
+        <p className="my-3 select-all rounded-md bg-[var(--oq-bg)] px-3 py-2">{t.import.aiPrompt}</p>
+      </details>
       <Textarea
         rows={7}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={'Word 1\tDefinition 1\nWord 2\tDefinition 2'}
-        aria-label="Terms to import"
-        className="font-mono"
+        data-autofocus
+        placeholder={t.import.placeholder}
+        aria-label={t.import.field}
       />
 
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <div className="space-y-3">
           <Radios
-            legend="Between term and definition"
+            legend={t.import.betweenSides}
             value={options.termSeparator}
             choices={TERM_CHOICES}
             onChange={(termSeparator) => setOptions((o) => ({ ...o, termSeparator }))}
@@ -127,14 +137,14 @@ export function ImportModal({
             <Input
               value={options.customTerm ?? ''}
               onChange={(e) => setOptions((o) => ({ ...o, customTerm: e.target.value }))}
-              placeholder="e.g. ::"
-              aria-label="Custom term separator"
+              placeholder={t.import.customSidePlaceholder}
+              aria-label={t.import.customSide}
             />
           )}
         </div>
         <div className="space-y-3">
           <Radios
-            legend="Between rows"
+            legend={t.import.betweenRows}
             value={options.rowSeparator}
             choices={ROW_CHOICES}
             onChange={(rowSeparator) => setOptions((o) => ({ ...o, rowSeparator }))}
@@ -143,8 +153,8 @@ export function ImportModal({
             <Input
               value={options.customRow ?? ''}
               onChange={(e) => setOptions((o) => ({ ...o, customRow: e.target.value }))}
-              placeholder="e.g. |"
-              aria-label="Custom row separator"
+              placeholder={t.import.customRowPlaceholder}
+              aria-label={t.import.customRow}
             />
           )}
         </div>
@@ -152,11 +162,28 @@ export function ImportModal({
 
       {preview.length > 0 && (
         <div className="mt-5">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--oq-text-faint)]">
-            Preview
+          {missing > 0 && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink"
+            >
+              <span className="min-w-0 flex-1">{t.import.missing(missing, preview.length)}</span>
+              {suggestion && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setOptions((o) => ({ ...o, ...suggestion.options }))}
+                >
+                  {t.import.useSuggestion(suggestion.name)}
+                </Button>
+              )}
+            </div>
+          )}
+          <p className="mb-2 text-[13px] font-bold text-[var(--oq-text-soft)]">
+            {t.import.preview}
           </p>
           <div className="rounded-lg border border-[var(--oq-line)]">
-            {preview.slice(0, 40).map((term, i) => (
+            {preview.slice(0, PREVIEW_ROWS).map((term, i) => (
               <div
                 key={term.id}
                 className={
@@ -165,10 +192,19 @@ export function ImportModal({
                 }
               >
                 <span className="truncate font-semibold">{term.term || '—'}</span>
-                <span className="truncate text-[var(--oq-text-soft)]">{term.definition || '—'}</span>
+                {term.definition ? (
+                  <span className="truncate text-[var(--oq-text-soft)]">{term.definition}</span>
+                ) : (
+                  <span className="font-semibold text-lemon-ink">{t.import.noDefinition}</span>
+                )}
               </div>
             ))}
           </div>
+          {preview.length > PREVIEW_ROWS && (
+            <p className="mt-2 text-[13px] text-[var(--oq-text-soft)]">
+              {t.import.previewMore(preview.length - PREVIEW_ROWS)}
+            </p>
+          )}
         </div>
       )}
     </Modal>
