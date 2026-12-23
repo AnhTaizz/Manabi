@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useExitStudy } from '../../hooks/useExitStudy'
 import { t } from '../../i18n/vi'
+import { ignoreRepeatClick } from '../../lib/repeatClick'
 import { IconButton } from '../ui/Button'
 import { IconClose, IconFullscreen, IconSettings } from '../ui/Icon'
 import { ProgressBar } from '../ui/Progress'
@@ -35,11 +36,16 @@ export function ModeChrome({
   children,
 }: ModeChromeProps) {
   const exit = useExitStudy(setId)
+  const leave = () => {
+    // Also when it only asks first: a second click would answer the question.
+    ignoreRepeatClick()
+    ;(onExit ?? exit)()
+  }
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col bg-[var(--oq-bg)]">
       <header className="sticky top-0 z-20 bg-[var(--oq-bg)]/90 backdrop-blur pt-safe px-safe">
-        <div className="mx-auto flex h-16 max-w-[1100px] items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 short:h-12 max-w-[1100px] items-center gap-4 px-4 sm:px-6">
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">{title}</p>
             {subtitle && (
@@ -62,7 +68,7 @@ export function ModeChrome({
             </IconButton>
             <IconButton
               label={t.study.exit}
-              onClick={onExit ?? exit}
+              onClick={leave}
             >
               <IconClose />
             </IconButton>

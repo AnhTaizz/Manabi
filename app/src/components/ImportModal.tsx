@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import { t } from '../i18n/vi'
 import { Button } from './ui/Button'
 import { Modal } from './ui/Modal'
@@ -13,6 +14,8 @@ import {
   type TermSeparator,
 } from '../lib/parseImport'
 import { isComplete } from '../lib/complete'
+import { readImport, writeImport } from '../lib/draft'
+import { ignoreRepeatClick } from '../lib/repeatClick'
 import type { Term } from '../lib/types'
 
 const TERM_CHOICES: Array<{ value: TermSeparator; label: string }> = [
@@ -68,20 +71,39 @@ function Radios<T extends string>({
 }
 
 const PREVIEW_ROWS = 40
+const HELP_WHEN_FILLED = 'max-sm:hidden short:hidden'
 
+/**
+ * Closing keeps what was pasted, however it is closed: a phone's back gesture
+ * says nothing about wanting to lose a list. Only importing it or "Bỏ nội dung"
+ * empties the box.
+ */
 export function ImportModal({
+  setId,
   open,
   onClose,
   onImport,
+  onPending,
 }: {
+  /** The set being edited, or undefined for a new one. Its contents stay its own. */
+  setId: string | undefined
   open: boolean
   onClose: () => void
   onImport: (terms: Term[]) => void
+  /** Whether something is waiting in the box. */
+  onPending: (pending: boolean) => void
 }) {
-  const [text, setText] = useState('')
-  const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS)
+  const [saved] = useState(() => readImport(setId))
+  const [text, setText] = useState(saved?.text ?? '')
+  const [options, setOptions] = useState<ImportOptions>(saved?.options ?? DEFAULT_IMPORT_OPTIONS)
   /** What the box held before it was tidied, until it is edited again. */
-  const [undo, setUndo] = useState<{ text: string; dropped: string[] } | null>(null)
+  const [undo, setUndo] = useState(saved?.undo ?? null)
+
+  const pending = text.trim() !== ''
+  useEffect(() => {
+    writeImport(setId, pending ? { text, options, undo } : null)
+    onPending(pending)
+  }, [setId, pending, text, options, undo, onPending])
 
   const preview = useMemo(() => parseImport(text, options), [text, options])
 
@@ -89,12 +111,23 @@ export function ImportModal({
   const tidied = useMemo(() => tidyPaste(text), [text])
   const suggestion = useMemo(() => suggestSeparator(preview), [preview])
 
-  const commit = () => {
-    if (preview.length === 0) return
-    onImport(preview)
+  const empty = () => {
+    // The dialog fades out under the pointer, with the page right behind it.
+    ignoreRepeatClick()
     setText('')
     setUndo(null)
     onClose()
+  }
+
+  const commit = () => {
+    if (preview.length === 0) return
+    onImport(preview)
+    empty()
+  }
+
+  const discard = () => {
+    setOptions(DEFAULT_IMPORT_OPTIONS)
+    empty()
   }
 
   return (
@@ -157,8 +190,8 @@ export function ImportModal({
       }
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            {t.common.cancel}
+          <Button variant="ghost" onClick={pending ? discard : onClose}>
+            {pending ? t.import.discard : t.common.cancel}
           </Button>
           <Button onClick={commit} disabled={preview.length === 0}>
             {preview.length > 0 ? t.import.submitN(preview.length, missing) : t.import.submit}
@@ -166,16 +199,18 @@ export function ImportModal({
         </>
       }
     >
-      <p className="mb-3 text-sm text-[var(--oq-text-soft)]">
+      {/* Once there is something to look at, a small screen has no room for both. */}
+      <p className={clsx('mb-3 text-sm text-[var(--oq-text-soft)]', pending && HELP_WHEN_FILLED)}>
         {t.import.intro}
       </p>
-      <details className="mb-4 rounded-lg border border-[var(--oq-line)] px-4 text-sm">
+      <details className={clsx(pending && HELP_WHEN_FILLED, 'mb-4 rounded-lg border border-[var(--oq-line)] px-4 text-sm')}>
         <summary className="cursor-pointer py-2.5 font-semibold">{t.import.aiSummary}</summary>
         <p className="text-[var(--oq-text-soft)]">{t.import.aiBody}</p>
         <p className="my-3 select-all rounded-md bg-[var(--oq-bg)] px-3 py-2">{t.import.aiPrompt}</p>
       </details>
       <Textarea
         rows={7}
+        className="short:h-28"
         value={text}
         onChange={(e) => {
           setText(e.target.value)

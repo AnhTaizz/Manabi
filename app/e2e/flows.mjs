@@ -314,6 +314,69 @@ await check('unsaved cards survive leaving the editor', async () => {
   await p.getByRole('button', { name: 'Bỏ bản nháp' }).click()
 })
 
+await check('a double click on Exit stops at the set page, in every mode', async () => {
+  for (const mode of ['flashcards', 'learn', 'write', 'spell', 'test', 'match', 'gravity']) {
+    for (const gap of [60, 350]) {
+      await p.goto(setUrl, { waitUntil: 'networkidle' })
+      await p.locator(`a[href$="/${mode}"]`).click()
+      const box = await p.getByRole('button', { name: 'Thoát' }).boundingBox()
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await p.mouse.down()
+      await p.mouse.up()
+      await p.waitForTimeout(gap)
+      await p.mouse.down({ clickCount: 2 })
+      await p.mouse.up({ clickCount: 2 })
+      await p.waitForTimeout(250)
+      if (p.url() !== setUrl) throw new Error(`${mode}, ${gap}ms apart, went to ${p.url()}`)
+    }
+  }
+  // The same spot works again after a pause.
+  await p.waitForTimeout(800)
+  await p.getByRole('link', { name: 'Tạo bộ thẻ' }).click()
+  await p.waitForURL('**/create', { timeout: 5000 })
+})
+
+await check('back closes the import box first, and nothing loses its text', async () => {
+  const field = p.getByLabel('Dữ liệu cần nhập')
+  await p.goto(`${BASE}/library`, { waitUntil: 'networkidle' })
+  await p.goto(`${BASE}/create?import=1`, { waitUntil: 'networkidle' })
+  await field.fill('một\tone\nhai\ttwo')
+  await p.goBack()
+  await field.waitFor({ state: 'detached', timeout: 5000 })
+  if (new URL(p.url()).pathname !== '/create') throw new Error(`back went to ${p.url()}`)
+  await p.goForward()
+  await field.waitFor({ timeout: 5000 })
+  await p.reload({ waitUntil: 'networkidle' })
+  if (!(await field.inputValue()).startsWith('một')) throw new Error('lost after a reload')
+  await p.keyboard.press('Escape')
+  await field.waitFor({ state: 'detached', timeout: 5000 })
+
+  await p.goto(`${setUrl}/edit?import=1`, { waitUntil: 'networkidle' })
+  if (await field.inputValue()) throw new Error('text of the new set showed up in another set')
+  await p.goto(`${BASE}/create`, { waitUntil: 'networkidle' })
+  await p.getByRole('button', { name: 'Nhập dữ liệu (còn dở)' }).click()
+  await p.getByRole('button', { name: 'Bỏ nội dung' }).click()
+  await field.waitFor({ state: 'detached', timeout: 5000 })
+  await p.getByRole('button', { name: 'Nhập dữ liệu', exact: true }).waitFor()
+  await p.goBack()
+  await p.goBack()
+})
+
+await check('fill in goes to the card that lacks a side, however far down', async () => {
+  const pairs = Array.from({ length: 60 }, (_, i) => [`từ ${i + 1}`, i === 45 ? '' : `word ${i + 1}`])
+  const url = await makeSet('Bộ thiếu nghĩa', pairs)
+  await p.getByRole('link', { name: 'Bổ sung' }).click()
+  const field = p.getByLabel('Định nghĩa 46', { exact: true })
+  await field.waitFor({ timeout: 5000 })
+  await p.waitForTimeout(400)
+  const { y } = await field.boundingBox()
+  if (y < 60 || y > 840) throw new Error(`the empty field sits at y=${Math.round(y)}`)
+  await p.keyboard.type('word 46')
+  await p.getByRole('button', { name: 'Lưu', exact: true }).click()
+  await p.waitForURL(url, { timeout: 5000 })
+  if (await p.getByRole('link', { name: 'Bổ sung' }).count()) throw new Error('still incomplete')
+})
+
 await b.close()
 console.log('\n--- issues ---')
 console.log(issues.length ? issues.join('\n') : 'none')

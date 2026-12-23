@@ -10,6 +10,7 @@ import { ProgressBar } from '../components/ui/Progress'
 import { Segmented } from '../components/ui/Toggle'
 import {
   IconEdit,
+  IconInfo,
   IconMore,
   IconShare,
   IconSound,
@@ -18,13 +19,18 @@ import {
 } from '../components/ui/Icon'
 import NotFound from './NotFound'
 import { useAsync } from '../hooks/useAsync'
+import { FROM_SET } from '../hooks/useExitStudy'
 import { deleteSet, duplicateSet, getSet, listFolders, moveSetToFolder, toggleStar } from '../store/sets'
 import { loadProgress, resetProgress } from '../store/progress'
 import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
+import { countAnswered, readTest } from '../lib/testSession'
 import { download, slugify, toCsv, toExport } from '../lib/exportSet'
 import { t } from '../i18n/vi'
 import { speak } from '../lib/tts'
+
+/** Tells the editor to go to the first card that needs a side. */
+const FILL_IN = { fillIn: true }
 
 type Filter = 'all' | 'starred'
 
@@ -35,6 +41,7 @@ export default function SetDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [explained, setExplained] = useState(false)
 
   const { value: set, loading, refresh } = useAsync(() => getSet(id), [id])
   const { value: progress, refresh: refreshProgress } = useAsync(() => loadProgress(id), [id])
@@ -44,6 +51,9 @@ export default function SetDetail() {
     () => tallyMastery(set?.terms.filter(isComplete) ?? [], progress ?? new Map()),
     [set, progress],
   )
+
+  // The same check the test itself makes, so this never offers what it cannot open.
+  const unfinished = useMemo(() => set && readTest(set.id, set.terms.filter(isComplete)), [set])
 
   const visibleTerms = useMemo(() => {
     if (!set) return []
@@ -145,36 +155,66 @@ export default function SetDetail() {
       {incomplete > 0 && (
         <div
           role="status"
-          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink"
+          className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink"
         >
           <span className="min-w-0 flex-1 basis-60">{t.set.incomplete(incomplete)}</span>
-          <ButtonLink to={`/set/${set.id}/edit`} variant="secondary" size="sm">
+          <ButtonLink
+            to={`/set/${set.id}/edit`}
+            state={FILL_IN}
+            variant="secondary"
+            size="sm"
+          >
             {t.set.fillIn}
           </ButtonLink>
         </div>
       )}
 
       {mastery.total > 0 && started && (
-        <div className="mt-6 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm font-semibold">
-            <span>{t.home.masteredOf(mastery.mastered, mastery.total)}</span>
-            <span className="text-[var(--oq-text-soft)]">
+        <div className="mt-5 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3">
+          <div className="flex items-center gap-x-4 text-sm font-semibold">
+            <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4">
+              <span>{t.home.masteredOf(mastery.mastered, mastery.total)}</span>
+              <span className="text-[var(--oq-text-soft)]">
               {[
                 mastery.learning > 0 && t.common.learningN(mastery.learning),
                 mastery.known > 0 && mastery.remaining > 0 && t.common.knownN(mastery.known),
               ]
                 .filter(Boolean)
                 .join(' · ')}
+              </span>
             </span>
+            <IconButton
+              label={t.set.whatIsMastered}
+              size="sm"
+              aria-expanded={explained}
+              aria-controls="mastered-means"
+              onClick={() => setExplained((shown) => !shown)}
+              className="-my-2 -mr-2 shrink-0"
+            >
+              <IconInfo width={18} height={18} />
+            </IconButton>
           </div>
-          <ProgressBar className="mt-2.5" value={mastery.percent} color="var(--color-mint)" />
-          {mastery.remaining > 0 && (
-            <p className="mt-2.5 text-[13px] text-[var(--oq-text-soft)]">{t.set.masteredMeans}</p>
-          )}
+          <ProgressBar className="mt-2" value={mastery.percent} color="var(--color-mint)" />
+          <p
+            id="mastered-means"
+            hidden={!explained}
+            className="mt-2.5 text-[13px] text-[var(--oq-text-soft)]"
+          >
+            {t.set.masteredMeans}
+          </p>
         </div>
       )}
 
-      <div className="mt-8">
+      {unfinished && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-indigo-soft px-4 py-1.5 text-sm font-semibold">
+          {t.set.unfinishedTest(countAnswered(unfinished), unfinished.questions.length)}
+          <ButtonLink to={`/set/${set.id}/test`} state={FROM_SET} variant="ghost" size="sm">
+            {t.set.resumeTest}
+          </ButtonLink>
+        </div>
+      )}
+
+      <div className="mt-6">
         <ModeTiles setId={set.id} />
       </div>
 
@@ -200,12 +240,12 @@ export default function SetDetail() {
               key={term.id}
               className="grid grid-cols-[1fr_auto] items-center gap-4 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_auto]"
             >
-              <span lang={set.termLang} className="min-w-0 break-words text-[17px] font-semibold">
+              <span lang={set.termLang} className="min-w-0 whitespace-pre-line break-words text-[17px] font-semibold">
                 {term.term || <span className="text-lemon-ink">{t.import.noTerm}</span>}
               </span>
               <span
                 lang={set.defLang}
-                className="col-span-2 min-w-0 break-words border-l-0 text-[15px] text-[var(--oq-text-soft)] sm:col-span-1 sm:border-l sm:border-[var(--oq-line)] sm:pl-5"
+                className="col-span-2 min-w-0 whitespace-pre-line break-words border-l-0 text-[15px] text-[var(--oq-text-soft)] sm:col-span-1 sm:border-l sm:border-[var(--oq-line)] sm:pl-5"
               >
                 {term.definition || (
                   <span className="font-semibold text-lemon-ink">{t.import.noDefinition}</span>

@@ -1,6 +1,11 @@
 @import './fonts.css';
 @import 'tailwindcss';
 
+/* A phone held sideways, or a page squeezed by the on-screen keyboard. */
+@custom-variant short (@media (max-height: 500px));
+/* Too low for a fixed header, footer and anything in between. */
+@custom-variant tiny (@media (max-height: 300px));
+
 /* ------------------------------------------------------------------ *
  * Design tokens
  * ------------------------------------------------------------------ */
@@ -181,10 +186,17 @@
 
   /* A 1rem frame that grows to clear the insets. Used by the modal overlay. */
   .oq-inset-pad {
-    padding-top: max(1rem, env(safe-area-inset-top, 0px));
-    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    --frame: 1rem;
+    padding-top: max(var(--frame), env(safe-area-inset-top, 0px));
+    padding-bottom: max(var(--frame), env(safe-area-inset-bottom, 0px));
     padding-left: max(1rem, env(safe-area-inset-left, 0px));
     padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+
+  @media (max-height: 500px) {
+    .oq-inset-pad {
+      --frame: 0.5rem;
+    }
   }
 
   /*

@@ -168,12 +168,6 @@ export function tidyPaste(text: string): { text: string; dropped: string[] } | n
   return { text: kept.join('\n'), dropped }
 }
 
-/** Kana or kanji in most terms. Lets the editor pick a Japanese voice by itself. */
-export function looksJapanese(terms: readonly Term[]): boolean {
-  const hits = terms.filter((term) => /[\u3040-\u30ff\u4e00-\u9fff]/.test(term.term)).length
-  return hits > 0 && hits * 2 > terms.length
-}
-
 /** Round-trips through `parseImport` with tab/newline defaults. */
 export function toImportText(terms: readonly Term[]): string {
   return terms.map((t) => `${t.term}\t${t.definition}`).join('\n')

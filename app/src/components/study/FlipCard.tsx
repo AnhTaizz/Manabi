@@ -18,7 +18,7 @@ interface FlipCardProps {
 
 const FACE =
   'absolute inset-0 flex flex-col items-center justify-center backface-hidden ' +
-  'rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-12 oq-shadow'
+  'rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-8 py-12 short:py-10 oq-shadow'
 
 /**
  * The flashcard. Rotation lives on an inner wrapper so the horizontal
@@ -65,7 +65,7 @@ export function FlipCard({
         animate={{ rotateY: flipped ? 180 : 0 }}
         transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
         whileHover={{ scale: 1.004 }}
-        className="preserve-3d relative h-[clamp(min(320px,45svh),52svh,460px)] w-full cursor-pointer rounded-2xl"
+        className="preserve-3d relative h-[clamp(max(150px,min(320px,45svh)),52svh,460px)] w-full cursor-pointer rounded-2xl"
       >
         <div className={FACE} aria-hidden={flipped}>
           {front}
@@ -94,7 +94,7 @@ export function CardText({ children, lang }: { children: ReactNode; lang?: strin
     <p
       lang={lang}
       className={clsx(
-        'max-h-full max-w-full overflow-y-auto text-center font-semibold leading-snug wrap-anywhere no-scrollbar',
+        'max-h-full max-w-full overflow-y-auto text-center font-semibold leading-snug whitespace-pre-line wrap-anywhere no-scrollbar',
         size,
       )}
     >

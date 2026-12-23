@@ -23,6 +23,7 @@ import { recordModeStats, setKnown } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { readPlace, writePlace } from '../../lib/place'
+import { ignoreRepeatClick } from '../../lib/repeatClick'
 import { speak } from '../../lib/tts'
 import type { PromptSide } from '../../lib/types'
 
@@ -60,22 +61,56 @@ export default function Flashcards() {
   // place worth keeping; a shuffled or narrowed one is different next time.
   const wholeDeck = !shuffled && !starredOnly && !restrictIds
   const lookedForPlace = useRef(false)
+  /** The card "start over" was pressed on, to go back to. */
+  const [before, setBefore] = useState<string | null>(null)
+  const goToPlace = useCallback(() => {
+    const place = readPlace(id)
+    const at = set?.terms.findIndex((term) => term.id === place.at) ?? -1
+    setIndex(Math.max(0, at))
+    setBefore(place.before)
+  }, [id, set])
   useEffect(() => {
     if (!set || lookedForPlace.current) return
     lookedForPlace.current = true
-    const place = readPlace(id)
-    const at = wholeDeck && place ? set.terms.findIndex((term) => term.id === place) : -1
     // Reading storage once the set has loaded; the ref keeps it to one run.
     // oxlint-disable-next-line react/set-state-in-effect
-    if (at > 0) setIndex(at)
-  }, [id, set, wholeDeck])
+    if (wholeDeck) goToPlace()
+  }, [set, wholeDeck, goToPlace])
   const current = deck[index]
   const finished = index >= deck.length && deck.length > 0
+  const beforeIndex = deck.findIndex((term) => term.id === before)
+  /** Until the user has caught up with it, at which point there is nothing to go back to. */
+  const canReturn = beforeIndex > index
 
   useEffect(() => {
     if (!wholeDeck || deck.length === 0 || !lookedForPlace.current) return
-    writePlace(id, index > 0 && current ? current.id : null)
-  }, [id, wholeDeck, deck.length, index, current])
+    writePlace(id, {
+      at: index > 0 && current ? current.id : null,
+      before: canReturn ? before : null,
+    })
+  }, [id, wholeDeck, deck.length, index, current, before, canReturn])
+
+  /** Shuffling or filtering starts a deck of its own; undoing it returns to the place. */
+  const changeDeck = (next: { shuffled: boolean; starredOnly: boolean }) => {
+    setShuffled(next.shuffled)
+    setStarredOnly(next.starredOnly)
+    setSeed(Date.now() % 100000)
+    setFlipped(false)
+    if (!next.shuffled && !next.starredOnly && !restrictIds) goToPlace()
+    else {
+      setIndex(0)
+      setBefore(null)
+    }
+  }
+
+  const jumpTo = (target: number) => {
+    // "Go back" takes the place of "start over", under the same finger.
+    ignoreRepeatClick()
+    setBefore(target === 0 && current ? current.id : null)
+    setDirection(target > index ? 1 : -1)
+    setIndex(target)
+    setFlipped(false)
+  }
 
   const promptSide: PromptSide = settings.promptSide
   const frontText = current ? (promptSide === 'term' ? current.term : current.definition) : ''
@@ -146,6 +181,7 @@ export default function Flashcards() {
       }
       setSorted({})
       setIndex(0)
+      setBefore(null)
       setFlipped(false)
     },
     [sorted],
@@ -187,10 +223,17 @@ export default function Flashcards() {
       onSettings={() => setOptionsOpen(true)}
       actions={
         <>
-          {index > 0 && !finished && (
-            <Button variant="ghost" size="sm" onClick={() => restart()}>
-              {t.flashcards.startOver}
+          {canReturn ? (
+            <Button variant="ghost" size="sm" onClick={() => jumpTo(beforeIndex)}>
+              {t.flashcards.backTo(beforeIndex + 1)}
             </Button>
+          ) : (
+            index > 0 &&
+            !finished && (
+              <Button variant="ghost" size="sm" onClick={() => jumpTo(0)}>
+                {t.flashcards.startOver}
+              </Button>
+            )
           )}
           {autoplay && (
             <IconButton label={t.flashcards.pause} active onClick={() => setAutoplay(false)}>
@@ -200,7 +243,7 @@ export default function Flashcards() {
         </>
       }
     >
-      <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-10 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-10 short:pb-4 sm:px-6">
         <div className="relative flex flex-1 items-center">
           <AnimatePresence mode="wait" custom={direction}>
             {finished ? (
@@ -268,7 +311,7 @@ export default function Flashcards() {
                         {frontName}
                       </span>
                       <CardText lang={frontLang}>{frontText}</CardText>
-                      <span className="absolute bottom-5 text-[13px] text-[var(--oq-text-faint)]">
+                      <span className="absolute bottom-5 text-[13px] text-[var(--oq-text-faint)] short:hidden">
                         {t.flashcards.flipHint}
                       </span>
                     </>
@@ -288,12 +331,13 @@ export default function Flashcards() {
         </div>
 
         {!finished && (
-          <div className="mx-auto mt-6 w-full max-w-md">
-            <div className="flex gap-3">
+          <>
+            {/* Two rows, or one where a phone held sideways has width but no height. */}
+            <div className="mx-auto mt-6 grid w-full max-w-md grid-cols-[auto_1fr_1fr_auto] items-center gap-x-3 gap-y-4 short:mt-3 short:gap-y-3 short:sm:max-w-none short:sm:grid-cols-[auto_1fr_auto_1fr_auto]">
               <Button
                 variant="secondary"
                 size="lg"
-                className="flex-1 !px-3"
+                className="col-span-2 !px-3 short:sm:order-2 short:sm:col-span-1"
                 icon={<IconClose className="text-coral-ink" />}
                 onClick={tapVerdict('learning')}
               >
@@ -302,23 +346,21 @@ export default function Flashcards() {
               <Button
                 variant="secondary"
                 size="lg"
-                className="flex-1 !px-3"
+                className="col-span-2 !px-3 short:sm:order-4 short:sm:col-span-1"
                 icon={<IconCheck className="text-mint-ink" />}
                 onClick={tapVerdict('known')}
               >
                 {t.flashcards.known}
               </Button>
-            </div>
-            <div className="mt-4 flex items-center justify-between">
               <IconButton
                 label={t.flashcards.previous}
                 onClick={() => go(-1)}
                 disabled={index === 0}
-                className="!h-12 !w-12 border border-[var(--oq-line)]"
+                className="short:sm:order-1 !h-12 !w-12 border border-[var(--oq-line)]"
               >
                 <IconArrowLeft />
               </IconButton>
-              <span className="text-center text-sm">
+              <span className="col-span-2 text-center text-sm short:sm:order-3 short:sm:col-span-1">
                 <span className="block font-bold tabular-nums">
                   {index + 1} / {deck.length}
                 </span>
@@ -331,15 +373,15 @@ export default function Flashcards() {
               <IconButton
                 label={t.flashcards.next}
                 onClick={() => go(1)}
-                className="!h-12 !w-12 border border-[var(--oq-line)]"
+                className="short:sm:order-5 !h-12 !w-12 border border-[var(--oq-line)]"
               >
                 <IconArrowRight />
               </IconButton>
             </div>
-            <p className="mt-4 text-center text-[13px] text-[var(--oq-text-soft)] pointer-coarse:hidden">
+            <p className="mt-4 text-center text-[13px] text-[var(--oq-text-soft)] pointer-coarse:hidden short:hidden">
               {t.flashcards.keyHint}
             </p>
-          </div>
+          </>
         )}
       </div>
 
@@ -361,21 +403,14 @@ export default function Flashcards() {
             label={t.flashcards.shuffle}
             hint={t.flashcards.shuffleHint}
             checked={shuffled}
-            onChange={(v) => {
-              setShuffled(v)
-              setSeed(Date.now() % 100000)
-              setIndex(0)
-            }}
+            onChange={(v) => changeDeck({ shuffled: v, starredOnly })}
           />
           {set.terms.some((term) => term.starred) && (
             <Toggle
               label={t.common.starredOnly}
               hint={t.flashcards.starredHint}
               checked={starredOnly}
-              onChange={(v) => {
-                setStarredOnly(v)
-                setIndex(0)
-              }}
+              onChange={(v) => changeDeck({ shuffled, starredOnly: v })}
             />
           )}
           <Toggle

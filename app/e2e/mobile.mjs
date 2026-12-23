@@ -258,6 +258,60 @@ for (const [profile, device] of PROFILES) {
   await context.close()
 }
 
+/**
+ * Heights no phone profile covers: small phones, landscape without the toolbar,
+ * and roughly what an on-screen keyboard leaves. The last kind only resizes the
+ * window; it says nothing about how a real keyboard scrolls the page.
+ */
+const LOW = [[320, 568], [683, 384], [390, 480], [844, 200]]
+for (const [width, height] of LOW) {
+  const profile = `${width}x${height}`
+  const context = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => note(profile, `page error: ${e.message}`))
+  await page.goto(`${BASE}/create?import=1`, { waitUntil: 'networkidle' })
+  const field = page.getByLabel('Dữ liệu cần nhập')
+  await field.fill('học\tstudy\nđọc\nviết\twrite\nnói\tspeak')
+  await checkDialogFits(page, profile, 'import dialog')
+  const covered = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const reachable = (el) => {
+      el.scrollIntoView({ block: 'center' })
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return el.contains(hit)
+    }
+    const parts = {
+      warning: dialog.querySelector('[role="status"]'),
+      field: dialog.querySelector('textarea'),
+      'import button': [...dialog.querySelectorAll('footer button')].at(-1),
+    }
+    return Object.keys(parts).filter((name) => !parts[name] || !reachable(parts[name]))
+  })
+  if (covered.length) note(profile, `import dialog: cannot reach ${covered.join(', ')}`)
+  await page.getByRole('button', { name: /^Nhập 4 thẻ/ }).click()
+  await page.getByLabel('Tên bộ thẻ').fill('Màn thấp')
+  await page.getByRole('button', { name: 'Lưu bộ thẻ' }).click()
+  await page.getByRole('heading', { name: 'Màn thấp' }).waitFor()
+  await checkNoOverflow(page, profile, 'set page')
+  await page.getByRole('link', { name: /^Thẻ ghi nhớ/ }).click()
+  const known = page.getByRole('button', { name: 'Đã nhớ' })
+  await known.waitFor()
+  await page.waitForTimeout(350)
+  // 200px cannot hold a card and its buttons; there it only has to scroll.
+  if (height > 300) await checkVerdictsVisible(page, profile)
+  await checkNoOverflow(page, profile, 'flashcards')
+  await known.click()
+  await page.getByText('2 / 3').waitFor({ timeout: 5000 }).catch(() => note(profile, 'flashcards: verdict did not register'))
+  console.log(`  ok   ${profile}`)
+  await context.close()
+}
+
 await browser.close()
 
 if (failures.length > 0) {

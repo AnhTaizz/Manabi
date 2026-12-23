@@ -13,7 +13,7 @@ import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
-import { clearTest, readTest, writeTest } from '../../lib/testSession'
+import { clearTest, countAnswered, readTest, writeTest } from '../../lib/testSession'
 import { recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
 import {
@@ -172,13 +172,7 @@ export default function Test() {
   if (!set) return <NotFound />
   if (set.terms.length < 2) return <NotEnoughTerms setId={id} need={2} />
 
-  const answeredCount = questions
-    ? questions.filter((q) =>
-        q.type === 'matching'
-          ? q.prompts.every((p) => matches[`${q.id}:${p.id}`])
-          : answers[q.id] !== undefined && answers[q.id] !== '',
-      ).length
-    : 0
+  const answeredCount = questions ? countAnswered({ questions, answers, matches }) : 0
   const blanks = (questions?.length ?? 0) - answeredCount
   const inProgress = Boolean(questions) && !marked && answeredCount > 0
 

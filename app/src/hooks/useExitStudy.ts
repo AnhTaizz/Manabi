@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { ignoreRepeatClick } from '../lib/repeatClick'
 
 /** Put on links from the set page, so leaving a mode can step back to it. */
 export const FROM_SET = { fromSet: true }
@@ -13,6 +14,7 @@ export function useExitStudy(setId: string) {
   const { state } = useLocation()
   const fromSet = (state as { fromSet?: boolean } | null)?.fromSet === true
   return useCallback(() => {
+    ignoreRepeatClick()
     if (fromSet) navigate(-1)
     else navigate(`/set/${setId}`, { replace: true })
   }, [fromSet, navigate, setId])

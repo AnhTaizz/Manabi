@@ -20,9 +20,11 @@ export function ttsSupported(): boolean {
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   if (!voices.length) loadVoices()
+  // Some Android voices call themselves ja_JP.
+  const code = (value: string) => value.toLowerCase().replace('_', '-')
   return (
-    voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()))
+    voices.find((v) => code(v.lang) === code(lang)) ??
+    voices.find((v) => code(v.lang).startsWith(code(lang).slice(0, 2)))
   )
 }
 

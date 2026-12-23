@@ -43,6 +43,31 @@ describe('a test in progress', () => {
     expect(screen.getByLabelText('Câu trả lời cho câu 1')).toHaveValue('câu trả lời')
   })
 
+  it('is offered on the set page for as long as it can be opened', async () => {
+    const user = userEvent.setup()
+    await seedSet({ terms: [card(1), card(2), card(3)] })
+    const before = open('/set/set-1')
+    await screen.findByRole('link', { name: /Kiểm tra/ })
+    expect(screen.queryByRole('link', { name: 'Làm tiếp' })).not.toBeInTheDocument()
+    before.unmount()
+    const test = open('/set/set-1/test')
+    await startAndAnswer(user)
+    test.unmount()
+
+    const page = open('/set/set-1')
+    expect(await screen.findByText('Bài kiểm tra đang làm dở: 1/3 câu')).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Làm tiếp' }))
+    expect(await screen.findByLabelText('Câu trả lời cho câu 1')).toHaveValue('câu trả lời')
+    page.unmount()
+
+    // The questions copy the cards, so this test is no longer valid.
+    const set = (await getSet('set-1'))!
+    await saveSet({ ...set, terms: set.terms.map((term) => ({ ...term, definition: 'khác' })) })
+    open('/set/set-1')
+    await screen.findByRole('link', { name: /Kiểm tra/ })
+    expect(screen.queryByRole('link', { name: 'Làm tiếp' })).not.toBeInTheDocument()
+  })
+
   it('is gone once given up', async () => {
     const user = userEvent.setup()
     await seedSet({ terms: [card(1), card(2), card(3)] })
@@ -89,6 +114,38 @@ describe('flashcards', () => {
 
     open('/set/set-1/flashcards')
     expect(await screen.findByText('1 / 3')).toBeInTheDocument()
+  })
+
+  it('offers the way back after starting over, also on the next visit', async () => {
+    const user = userEvent.setup()
+    await seedSet({ terms: [card(1), card(2), card(3)] })
+    const first = open('/set/set-1/flashcards')
+    const next = await screen.findByRole('button', { name: 'Thẻ tiếp theo' })
+    await user.click(next)
+    await user.click(screen.getByRole('button', { name: 'Thẻ tiếp theo' }))
+    await user.click(screen.getByRole('button', { name: 'Từ đầu' }))
+    expect(await screen.findByText('1 / 3')).toBeInTheDocument()
+    first.unmount()
+
+    open('/set/set-1/flashcards')
+    await user.click(await screen.findByRole('button', { name: 'Về thẻ 3' }))
+    expect(await screen.findByText('3 / 3')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Về thẻ/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Từ đầu' })).toBeInTheDocument()
+  })
+
+  it('returns to the place when shuffling is turned off again', async () => {
+    const user = userEvent.setup()
+    // As stored by the first version of this feature.
+    localStorage.setItem('manabi-place:set-1', 't2')
+    await seedSet({ terms: [card(1), card(2), card(3)] })
+    open('/set/set-1/flashcards')
+    expect(await screen.findByText('2 / 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tùy chọn' }))
+    await user.click(screen.getByRole('switch', { name: /trộn thẻ/i }))
+    expect(await screen.findByText('1 / 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: /trộn thẻ/i }))
+    expect(await screen.findByText('2 / 3')).toBeInTheDocument()
   })
 
   it('forgets the place when progress is reset', async () => {
@@ -147,7 +204,14 @@ describe('progress shown', () => {
 
     open('/set/set-1')
     expect(await screen.findByText('Đang học 1 · Đã nhớ 2 khi lật thẻ')).toBeInTheDocument()
-    expect(screen.getByText(/được tính là đã thuộc khi/)).toBeInTheDocument()
+    // The explanation waits behind a button that also works without a mouse.
+    const explanation = screen.getByText(/được tính là đã thuộc khi/)
+    expect(explanation).not.toBeVisible()
+    const user = userEvent.setup()
+    screen.getByRole('button', { name: 'Cách tính “Đã thuộc” và “Đã nhớ”' }).focus()
+    await user.keyboard('{Enter}')
+    expect(explanation).toBeVisible()
+    expect(document.activeElement).toHaveAttribute('aria-expanded', 'true')
   })
 })
 

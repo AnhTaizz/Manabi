@@ -14,6 +14,15 @@ export interface TestSession {
 
 const key = (id: SetId) => `manabi-test:${id}`
 
+/** Questions with an answer. A matching question counts once every row has one. */
+export function countAnswered({ questions, answers, matches }: TestSession): number {
+  return questions.filter((q) =>
+    q.type === 'matching'
+      ? q.prompts.every((p) => matches[`${q.id}:${p.id}`])
+      : answers[q.id] !== undefined && answers[q.id] !== '',
+  ).length
+}
+
 /** Questions hold copies of the cards, so an edited set makes a test stale. */
 const signature = (terms: readonly Term[]) =>
   JSON.stringify(terms.map((term) => [term.id, term.term, term.definition]))

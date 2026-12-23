@@ -5,23 +5,40 @@ import type { SetId, TermId } from './types'
  * continued tomorrow. A convenience of this browser, not part of the library:
  * it stays out of the database and out of backups.
  */
-const PREFIX = 'manabi-place:'
+export interface Place {
+  /** The card being studied, or null at the start of the deck. */
+  at: TermId | null
+  /** Where the user was before starting over, so that can be taken back. */
+  before: TermId | null
+}
 
-export function readPlace(id: SetId): TermId | null {
+const PREFIX = 'manabi-place:'
+const START: Place = { at: null, before: null }
+
+export function readPlace(id: SetId): Place {
+  let raw: string | null = null
   try {
-    return localStorage.getItem(PREFIX + id)
+    raw = localStorage.getItem(PREFIX + id)
+    if (!raw) return START
+    const place = JSON.parse(raw) as Partial<Place>
+    return { at: place.at ?? null, before: place.before ?? null }
   } catch {
-    return null
+    // Not JSON: the bare card id that was stored at first.
+    return raw ? { at: raw, before: null } : START
   }
 }
 
-export function writePlace(id: SetId, termId: TermId | null): void {
+export function writePlace(id: SetId, place: Place): void {
   try {
-    if (termId) localStorage.setItem(PREFIX + id, termId)
+    if (place.at || place.before) localStorage.setItem(PREFIX + id, JSON.stringify(place))
     else localStorage.removeItem(PREFIX + id)
   } catch {
     // Storage blocked or full. The deck simply starts at the first card.
   }
+}
+
+export function clearPlace(id: SetId): void {
+  writePlace(id, START)
 }
 
 export function clearPlaces(): void {

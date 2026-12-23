@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion, Reorder, useDragControls } from 'motion/react'
 import { Page } from '../components/layout/AppShell'
 import { Button, IconButton } from '../components/ui/Button'
@@ -7,8 +7,16 @@ import { IconClose, IconPlus, IconShuffle, IconTrash } from '../components/ui/Ic
 import { Textarea, UnderlineInput } from '../components/ui/Input'
 import { ImportModal } from '../components/ImportModal'
 import { t } from '../i18n/vi'
-import { clearDraft, readDraft, writeDraft } from '../lib/draft'
-import { looksJapanese } from '../lib/parseImport'
+import { isComplete } from '../lib/complete'
+import {
+  clearDraft,
+  moveImport,
+  readDraft,
+  writeDraft,
+  type Draft,
+  type LanguagesChosen,
+} from '../lib/draft'
+import { guessLanguage, suggestLanguage } from '../lib/language'
 import { blankSet, blankTerm, getSet, saveSet } from '../store/sets'
 import { LANGUAGES } from '../lib/tts'
 import type { StudySet, Term } from '../lib/types'
@@ -40,23 +48,44 @@ function LanguageSelect({
   )
 }
 
+type Side = keyof LanguagesChosen
+
+const fieldId = (termId: string, side: Side) => `${side}-${termId}`
+const removeId = (termId: string) => `remove-${termId}`
+
+const isBlank = (term: Term) => !term.term.trim() && !term.definition.trim()
+
+/** The field to fill in on the first of these cards that lacks a side. */
+function missingField(terms: readonly Term[]): string | null {
+  const term = terms.find((term) => !isComplete(term) && !isBlank(term))
+  return term ? fieldId(term.id, term.term.trim() ? 'definition' : 'term') : null
+}
+
 function CardRow({
   term,
   index,
   set,
+  flagged,
   autoFocus,
   onChange,
   onRemove,
-  onEnterAtEnd,
+  onEnter,
 }: {
   term: Term
   index: number
   set: StudySet
+  /** It arrived without one of its sides, so say which. */
+  flagged: boolean
   autoFocus: boolean
   onChange: (changes: Partial<Term>) => void
   onRemove: () => void
-  onEnterAtEnd: () => void
+  onEnter: (side: Side) => void
 }) {
+  const enter = (side: Side) => (e: KeyboardEvent) => {
+    // In a side with several lines Enter is one more line.
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    if (!(e.target instanceof HTMLTextAreaElement)) onEnter(side)
+  }
   // Dragging starts from the handle only. With the whole card draggable, a
   // finger on the list moved cards instead of scrolling the page.
   const drag = useDragControls()
@@ -69,7 +98,7 @@ function CardRow({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0, marginTop: 0 }}
       transition={{ duration: 0.18 }}
-      className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)]"
+      className="scroll-my-32 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)]"
     >
       <div className="flex items-center justify-between border-b border-[var(--oq-line)] pl-2 pr-3">
         <span
@@ -83,6 +112,7 @@ function CardRow({
           {index + 1}
         </span>
         <IconButton
+          id={removeId(term.id)}
           label={t.editor.removeCard(index + 1)}
           size="sm"
           onClick={onRemove}
@@ -93,39 +123,65 @@ function CardRow({
       </div>
       <div className="grid gap-5 px-5 py-4 sm:grid-cols-2 sm:gap-6">
         <UnderlineInput
+          id={fieldId(term.id, 'term')}
           value={term.term}
           lang={set.termLang}
           autoFocus={autoFocus}
           onChange={(e) => onChange({ term: e.target.value })}
+          onKeyDown={enter('term')}
           caption={t.common.term}
+          missing={flagged && !term.term.trim() ? t.import.noTerm : undefined}
           placeholder={t.editor.termPlaceholder}
           aria-label={t.editor.termN(index + 1)}
         />
         <UnderlineInput
+          id={fieldId(term.id, 'definition')}
           value={term.definition}
           lang={set.defLang}
           onChange={(e) => onChange({ definition: e.target.value })}
+          onKeyDown={enter('definition')}
           caption={t.common.definition}
+          missing={flagged && !term.definition.trim() ? t.import.noDefinition : undefined}
           placeholder={t.editor.definitionPlaceholder}
           aria-label={t.editor.definitionN(index + 1)}
-          onKeyDown={(e) => {
-            const last = index === set.terms.length - 1
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && last) onEnterAtEnd()
-          }}
         />
       </div>
     </Reorder.Item>
   )
 }
 
-/** Stars are changed outside the editor, so the stored ones win over a draft's. */
-function withStoredStars(draft: StudySet, stored: StudySet): StudySet {
+/** Stars and folders are changed outside the editor, so the stored ones win over a draft's. */
+function withStored(draft: Draft, stored: StudySet): Draft {
   const starred = new Map(stored.terms.map((term) => [term.id, term.starred]))
+  const update = (term: Term) => ({ ...term, starred: starred.get(term.id) ?? term.starred })
   return {
     ...draft,
-    terms: draft.terms.map((term) => ({ ...term, starred: starred.get(term.id) ?? term.starred })),
+    set: { ...draft.set, folderId: stored.folderId, terms: draft.set.terms.map(update) },
+    removed: draft.removed.map((entry) => ({ ...entry, term: update(entry.term) })),
   }
 }
+
+const fresh = (set: StudySet): Draft => ({
+  set,
+  chosen: { term: false, definition: false },
+  removed: [],
+})
+
+/** A new set follows what is typed or pasted, until its languages are chosen by hand. */
+function withGuessedLanguages({ set, chosen, removed }: Draft): Draft {
+  const guess = (side: Side) => !chosen[side] && guessLanguage(set.terms.map((term) => term[side]))
+  return {
+    set: {
+      ...set,
+      termLang: guess('term') || set.termLang,
+      defLang: guess('definition') || set.defLang,
+    },
+    chosen,
+    removed,
+  }
+}
+
+const LANGUAGE_KEY = { term: 'termLang', definition: 'defLang' } as const
 
 /** Keyed by set, so going from one editor to another never carries contents over. */
 export default function EditSet() {
@@ -133,60 +189,202 @@ export default function EditSet() {
   return <Editor key={id ?? 'new'} id={id} />
 }
 
+const OVER_EDITOR = { overEditor: true }
+
+/**
+ * The import dialog as a history entry of its own, on top of the editor. The
+ * phone's back button then closes the dialog instead of leaving the page.
+ */
+function useImportDialog() {
+  const navigate = useNavigate()
+  const { pathname, search, state } = useLocation()
+  // While this page fades out the address is already the next page's.
+  const [own] = useState(pathname)
+  const open = pathname === own && new URLSearchParams(search).get('import') === '1'
+  const onTop = (state as Partial<typeof OVER_EDITOR> | null)?.overEditor === true
+
+  const show = useCallback(
+    () => navigate(`${own}?import=1`, { state: OVER_EDITOR }),
+    [navigate, own],
+  )
+
+  // Links open the dialog straight away; put the editor underneath it.
+  const arrived = useRef(false)
+  useEffect(() => {
+    if (arrived.current) return
+    arrived.current = true
+    if (!open || onTop) return
+    navigate(own, { replace: true })
+    show()
+  }, [navigate, onTop, open, own, show])
+
+  // Going back takes a moment, and a second one would leave the editor.
+  const closing = useRef(false)
+  useEffect(() => {
+    if (!open) closing.current = false
+  }, [open])
+  const close = useCallback(() => {
+    if (closing.current) return
+    closing.current = true
+    if (onTop) navigate(-1)
+    else navigate(own, { replace: true })
+  }, [navigate, onTop, own])
+
+  return { open, show, close }
+}
+
 function Editor({ id }: { id: string | undefined }) {
   const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
+  // As it was on arrival. The import dialog changes the state, which must not load the set again.
+  const [fillIn] = useState(() => (state as { fillIn?: boolean } | null)?.fillIn === true)
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    id ? null : (readDraft(id) ?? fresh(blankSet())),
+  )
   const [restored, setRestored] = useState(() => !id && readDraft(id) !== null)
-  const [set, setSet] = useState<StudySet | null>(() => (id ? null : (readDraft(id) ?? blankSet())))
-  const [importOpen, setImportOpen] = useState(() => params.get('import') === '1')
+  const importDialog = useImportDialog()
+  const [importPending, setImportPending] = useState(false)
   const [error, setError] = useState('')
   const [addedId, setAddedId] = useState('')
-  const [languageChosen, setLanguageChosen] = useState(false)
+  /** Cards that came in without one of their sides, marked until they have both. */
+  const [flagged, setFlagged] = useState<ReadonlySet<string>>(new Set())
   const errorRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
+
+  /** As it was loaded. Anything else is unsaved work. */
+  const loaded = useRef(draft)
+  useEffect(() => {
+    if (draft && draft !== loaded.current) writeDraft(id, draft)
+  }, [id, draft])
+
+  /** What to focus once the change that puts it on the page is there. */
+  const focusNext = useRef<{ id: string; block: ScrollLogicalPosition } | null>(null)
+  useEffect(() => {
+    const target = focusNext.current && document.getElementById(focusNext.current.id)
+    if (!target) return
+    target.focus({ preventScroll: true })
+    // jsdom has no layout to scroll.
+    ;(target.closest('li') ?? target).scrollIntoView?.({ block: focusNext.current!.block })
+    focusNext.current = null
+  }, [draft])
 
   useEffect(() => {
     if (!id) return
     void getSet(id).then((found) => {
-      const draft = readDraft(id)
-      setRestored(draft !== null)
-      setSet(draft && found ? withStoredStars(draft, found) : (found ?? blankSet()))
+      const saved = readDraft(id)
+      const next = saved && found ? withStored(saved, found) : fresh(found ?? blankSet())
+      loaded.current = next
+      setRestored(saved !== null)
+      setFlagged(new Set(next.set.terms.filter((term) => !isComplete(term)).map((term) => term.id)))
+      const missing = fillIn ? missingField(next.set.terms) : null
+      if (missing) focusNext.current = { id: missing, block: 'center' }
+      setDraft(next)
     })
-  }, [id])
+  }, [id, fillIn])
 
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: 'center' })
   }, [error])
 
-  const filledCount = useMemo(
-    () => set?.terms.filter((term) => term.term.trim() && term.definition.trim()).length ?? 0,
-    [set],
-  )
+  const filledCount = useMemo(() => draft?.set.terms.filter(isComplete).length ?? 0, [draft])
 
-  if (!set) return <Page />
+  // A saved set keeps the languages it has; this only offers.
+  const suggestions = useMemo(() => {
+    if (!id || !draft) return []
+    return (['term', 'definition'] as const).flatMap((side) => {
+      const texts = draft.set.terms.map((term) => term[side])
+      const code = draft.chosen[side] ? null : suggestLanguage(texts, draft.set[LANGUAGE_KEY[side]])
+      return code ? [{ side, code }] : []
+    })
+  }, [id, draft])
 
-  const patch = (changes: Partial<StudySet>) => {
-    const next = { ...set, ...changes }
-    setSet(next)
+  if (!draft) return <Page />
+  const { set, removed } = draft
+
+  // From the latest draft, never the one on screen: a card that is fading out
+  // still answers clicks, with handlers that remember the set as it was.
+  const edit = (change: (current: Draft) => Partial<Draft> | null) => {
     setError('')
-    writeDraft(id, next)
+    setDraft((current) => {
+      const changes = current && change(current)
+      if (!changes) return current
+      const next = { ...current, ...changes }
+      return !id && next.set.terms !== current.set.terms ? withGuessedLanguages(next) : next
+    })
   }
 
+  const patch = (changes: Partial<StudySet>) =>
+    edit((current) => ({ set: { ...current.set, ...changes } }))
+
+  const patchTerms = (change: (terms: Term[]) => Term[]) =>
+    edit((current) => ({ set: { ...current.set, terms: change(current.set.terms) } }))
+
   const patchTerm = (termId: string, changes: Partial<Term>) =>
-    patch({
-      terms: set.terms.map((term) => (term.id === termId ? { ...term, ...changes } : term)),
-    })
+    patchTerms((terms) =>
+      terms.map((term) => (term.id === termId ? { ...term, ...changes } : term)),
+    )
+
+  const chooseLanguage = (side: Side, code: string) =>
+    edit((current) => ({
+      set: { ...current.set, [LANGUAGE_KEY[side]]: code },
+      chosen: { ...current.chosen, [side]: true },
+    }))
 
   const addTerm = () => {
     const term = blankTerm()
     setAddedId(term.id)
-    patch({ terms: [...set.terms, term] })
+    patchTerms((terms) => [...terms, term])
+  }
+
+  const removeTerm = (termId: string) => {
+    const index = set.terms.findIndex((term) => term.id === termId)
+    const neighbour = set.terms[index + 1] ?? set.terms[index - 1]
+    if (neighbour) focusNext.current = { id: removeId(neighbour.id), block: 'nearest' }
+    edit((current) => {
+      const terms = current.set.terms
+      const index = terms.findIndex((term) => term.id === termId)
+      if (index < 0 || terms.length <= 1) return null
+      const term = terms[index]
+      return {
+        set: { ...current.set, terms: terms.filter((other) => other !== term) },
+        // An empty row is nothing to bring back.
+        ...(!isBlank(term) && {
+          removed: [...current.removed, { term, index, after: terms[index - 1]?.id }],
+        }),
+      }
+    })
+  }
+
+  const restoreTerm = () => {
+    const last = removed.at(-1)
+    if (last) focusNext.current = { id: removeId(last.term.id), block: 'nearest' }
+    edit((current) => {
+      const entry = current.removed.at(-1)
+      if (!entry) return null
+      const terms = [...current.set.terms]
+      const before = terms.findIndex((term) => term.id === entry.after)
+      terms.splice(before < 0 ? entry.index : before + 1, 0, entry.term)
+      return { set: { ...current.set, terms }, removed: current.removed.slice(0, -1) }
+    })
+  }
+
+  /** Enter goes to the next side still missing, or adds a card after the last one. */
+  const onEnter = (index: number, side: Side) => {
+    const rest = set.terms.slice(index + 1).filter((term) => flagged.has(term.id))
+    const next = flagged.has(set.terms[index].id) ? missingField(rest) : null
+    const field = next && document.getElementById(next)
+    if (field) {
+      field.focus({ preventScroll: true })
+      field.scrollIntoView?.({ block: 'center' })
+    } else if (side === 'definition' && index === set.terms.length - 1) addTerm()
   }
 
   const discardDraft = async () => {
     clearDraft(id)
     setRestored(false)
-    setSet((id && (await getSet(id))) || blankSet())
+    const next = fresh((id && (await getSet(id))) || blankSet())
+    loaded.current = next
+    setDraft(next)
   }
 
   const submit = async () => {
@@ -201,21 +399,20 @@ function Editor({ id }: { id: string | undefined }) {
     }
     const saved = await saveSet(set)
     clearDraft(id)
+    moveImport(id, saved.id)
     navigate(`/set/${saved.id}`)
   }
 
-  const closeImport = () => {
-    setImportOpen(false)
-    if (params.has('import')) setParams({}, { replace: true })
-  }
+  const lastRemoved = removed.at(-1)?.term
+  const lastRemovedName = lastRemoved && (lastRemoved.term.trim() || lastRemoved.definition.trim())
 
   return (
     <Page width="max-w-[1100px]">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">{id ? t.editor.editTitle : t.editor.createTitle}</h1>
         <div className="flex items-center gap-3">
-          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-            {t.editor.import}
+          <Button variant="secondary" size="sm" onClick={importDialog.show}>
+            {importPending ? t.editor.importPending : t.editor.import}
           </Button>
           <Button size="sm" onClick={submit}>
             {t.editor.save}
@@ -268,30 +465,38 @@ function Editor({ id }: { id: string | undefined }) {
           <LanguageSelect
             label={t.editor.termLanguage}
             value={set.termLang}
-            onChange={(termLang) => {
-              setLanguageChosen(true)
-              patch({ termLang })
-            }}
+            onChange={(code) => chooseLanguage('term', code)}
           />
           <LanguageSelect
             label={t.editor.definitionLanguage}
             value={set.defLang}
-            onChange={(defLang) => patch({ defLang })}
+            onChange={(code) => chooseLanguage('definition', code)}
           />
           <button
             type="button"
-            onClick={() => patch({ terms: [...set.terms].reverse() })}
+            onClick={() => patchTerms((terms) => [...terms].reverse())}
             className="touch-target flex items-center gap-1.5 text-[13px] font-semibold text-indigo-ink"
           >
             <IconShuffle width={14} height={14} /> {t.editor.reverse}
           </button>
         </div>
+        {suggestions.map(({ side, code }) => (
+          <div
+            key={side}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--oq-text-soft)]"
+          >
+            {(side === 'term' ? t.editor.seemsTerm : t.editor.seemsDefinition)(t.languages[code])}
+            <Button variant="secondary" size="sm" onClick={() => chooseLanguage(side, code)}>
+              {t.editor.useLanguage(t.languages[code])}
+            </Button>
+          </div>
+        ))}
       </div>
 
       <Reorder.Group
         axis="y"
         values={set.terms}
-        onReorder={(terms) => patch({ terms })}
+        onReorder={(terms) => patchTerms(() => terms)}
         className="mt-6 space-y-3"
       >
         <AnimatePresence initial={false}>
@@ -301,10 +506,11 @@ function Editor({ id }: { id: string | undefined }) {
               term={term}
               index={index}
               set={set}
+              flagged={flagged.has(term.id)}
               autoFocus={term.id === addedId}
               onChange={(changes) => patchTerm(term.id, changes)}
-              onRemove={() => patch({ terms: set.terms.filter((other) => other.id !== term.id) })}
-              onEnterAtEnd={addTerm}
+              onRemove={() => removeTerm(term.id)}
+              onEnter={(side) => onEnter(index, side)}
             />
           ))}
         </AnimatePresence>
@@ -319,6 +525,29 @@ function Editor({ id }: { id: string | undefined }) {
         <IconPlus width={18} height={18} /> {t.editor.addCard}
       </motion.button>
 
+      {/* Stays in sight while scrolling, above the phone's navigation bar. */}
+      <div role="status" className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-10 md:bottom-4">
+        {lastRemovedName && (
+          <div className="mx-auto mt-4 flex w-fit max-w-full items-center gap-1 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] py-1.5 pl-4 pr-2 text-sm oq-shadow-lg">
+            <span className="min-w-0 truncate">
+              {removed.length > 1
+                ? t.editor.removedMany(removed.length, lastRemovedName)
+                : t.editor.removed(lastRemovedName)}
+            </span>
+            <Button variant="ghost" size="sm" className="text-indigo-ink" onClick={restoreTerm}>
+              {t.common.undo}
+            </Button>
+            <IconButton
+              label={t.common.dismiss}
+              size="sm"
+              onClick={() => edit(() => ({ removed: [] }))}
+            >
+              <IconClose width={16} height={16} />
+            </IconButton>
+          </div>
+        )}
+      </div>
+
       <div className="mt-8 flex justify-end">
         <Button size="lg" className="max-sm:w-full" onClick={submit}>
           {t.editor.saveSet}
@@ -326,18 +555,15 @@ function Editor({ id }: { id: string | undefined }) {
       </div>
 
       <ImportModal
-        open={importOpen}
-        onClose={closeImport}
-        onImport={(terms) =>
-          patch({
-            terms: [
-              ...set.terms.filter((term) => term.term.trim() || term.definition.trim()),
-              ...terms,
-            ],
-            // Without a Japanese voice the listening modes would read it as English.
-            ...(!id && !languageChosen && looksJapanese(terms) && { termLang: 'ja-JP' }),
-          })
-        }
+        setId={id}
+        open={importDialog.open}
+        onClose={importDialog.close}
+        onPending={setImportPending}
+        onImport={(terms) => {
+          const incomplete = terms.filter((term) => !isComplete(term)).map((term) => term.id)
+          setFlagged((ids) => new Set([...ids, ...incomplete]))
+          patchTerms((current) => [...current.filter((term) => !isBlank(term)), ...terms])
+        }}
       />
     </Page>
   )

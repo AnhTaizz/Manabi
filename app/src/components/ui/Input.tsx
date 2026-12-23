@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { useState } from 'react'
 import type { ComponentProps, InputHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 const FIELD =
@@ -15,6 +16,11 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
   return <input className={clsx(FIELD, className)} {...rest} />
 }
 
+const UNDERLINE =
+  'peer w-full border-b-[3px] border-[var(--oq-line)] bg-transparent pb-2 pt-3 ' +
+  'text-base text-[var(--oq-text)] outline-none transition-colors ' +
+  'placeholder:text-[var(--oq-text-faint)] focus:border-indigo-oq'
+
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={clsx(FIELD, 'resize-y', className)} {...rest} />
 }
@@ -22,26 +28,47 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 /**
  * The Quizlet-style underlined field used in the set editor: no box, just a
  * rule that turns indigo on focus with a small floating caption beneath.
+ *
+ * A value that arrives with line breaks gets a <textarea>: an <input> strips
+ * them, so the first edit used to run the lines of a card together.
  */
 export function UnderlineInput({
   caption,
+  missing,
   className,
   ...rest
-}: ComponentProps<'input'> & { caption?: string }) {
+}: ComponentProps<'input'> & {
+  caption?: string
+  /** Takes the caption's place while the field still has to be filled in. */
+  missing?: string
+}) {
+  // Settled once, or deleting the last break would swap the field being typed in.
+  const [multiline] = useState(() => String(rest.value ?? '').includes('\n'))
+  const field = {
+    className: clsx(UNDERLINE, missing && '!border-coral-ink', className),
+    'aria-invalid': missing ? true : undefined,
+    ...rest,
+  }
   return (
     <label className="block w-full">
-      <input
-        className={clsx(
-          'peer w-full border-b-[3px] border-[var(--oq-line)] bg-transparent pb-2 pt-3',
-          'text-base text-[var(--oq-text)] outline-none transition-colors',
-          'placeholder:text-[var(--oq-text-faint)] focus:border-indigo-oq',
-          className,
-        )}
-        {...rest}
-      />
-      {caption && (
-        <span className="mt-1.5 block text-xs font-semibold text-[var(--oq-text-faint)] peer-focus:text-indigo-ink">
-          {caption}
+      {multiline ? (
+        <textarea
+          rows={String(rest.value).split('\n').length}
+          {...(field as unknown as ComponentProps<'textarea'>)}
+        />
+      ) : (
+        <input {...field} />
+      )}
+      {(missing || caption) && (
+        <span
+          className={clsx(
+            'mt-1.5 block text-xs font-semibold',
+            missing
+              ? 'text-coral-ink'
+              : 'text-[var(--oq-text-faint)] peer-focus:text-indigo-ink',
+          )}
+        >
+          {missing || caption}
         </span>
       )}
     </label>
