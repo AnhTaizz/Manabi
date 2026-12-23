@@ -133,6 +133,6 @@ describe('Gravity', () => {
     await recordModeStats('set-1', 'gravity', { score: 4200 })
     render()
     expect(await screen.findByText(/high score:/i)).toBeInTheDocument()
-    expect(screen.getByText('4,200')).toBeInTheDocument()
+    expect(screen.getByText((4200).toLocaleString())).toBeInTheDocument()
   })
 })

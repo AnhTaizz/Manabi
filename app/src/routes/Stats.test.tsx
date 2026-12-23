@@ -75,6 +75,6 @@ describe('Stats', () => {
 
     expect(await screen.findByText(/best test 88%/i)).toBeInTheDocument()
     expect(screen.getByText(/best match 9\.4s/i)).toBeInTheDocument()
-    expect(screen.getByText(/gravity high 5,300/i)).toBeInTheDocument()
+    expect(screen.getByText(`Gravity high ${(5300).toLocaleString()}`)).toBeInTheDocument()
   })
 })
