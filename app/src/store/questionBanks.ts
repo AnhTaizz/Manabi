@@ -23,7 +23,10 @@ export function getQuestionBank(id: QuestionBankId): Promise<QuestionBank | unde
 
 export async function listBankQuestions(bankId: QuestionBankId): Promise<Question[]> {
   const rows = await db.questions.where('bankId').equals(bankId).toArray()
-  return rows.sort((a, b) => a.originalIndex - b.originalIndex)
+  return rows.sort(
+    (a, b) =>
+      a.originalIndex - b.originalIndex || a.id.localeCompare(b.id, undefined, { numeric: true }),
+  )
 }
 
 export async function listBankProgress(
@@ -42,9 +45,33 @@ export function getExamAttempt(attemptId: string): Promise<ExamAttempt | undefin
   return db.examAttempts.get(attemptId)
 }
 
+/** The id is taken, and nobody agreed to replace the bank that has it. */
+export class BankExistsError extends Error {
+  bank: QuestionBank
+  constructor(bank: QuestionBank) {
+    super(`QuestionBank ${bank.id} already exists`)
+    this.name = 'BankExistsError'
+    this.bank = bank
+  }
+}
+
+/** Same prompt, options and key: what someone knows about one holds for the other. */
+function asksTheSame(a: Omit<Question, 'bankId'>, b: Omit<Question, 'bankId'>): boolean {
+  const essence = (q: Omit<Question, 'bankId'>) =>
+    JSON.stringify([
+      q.type,
+      q.prompt,
+      q.options.map((o) => [o.id, o.content]).sort(),
+      [...q.correctOptionIds].sort(),
+    ])
+  return essence(a) === essence(b)
+}
+
 /**
  * Saves a question bank and all of its questions atomically in one transaction.
- * When overwriting an existing bank ID, old questions are replaced cleanly.
+ * With `overwrite` the old questions are replaced, and progress is kept only for
+ * those that are still the same: files without ids call their first question q1
+ * every time. Without it an id in use throws, because the two would be mixed.
  */
 export async function saveQuestionBankWithQuestions(
   meta: {
@@ -61,8 +88,10 @@ export async function saveQuestionBankWithQuestions(
   const now = Date.now()
   const bankId = meta.id?.trim() || newId()
 
-  const savedBank = await db.transaction('rw', db.questionBanks, db.questions, async () => {
+  const tables = [db.questionBanks, db.questions, db.questionProgress]
+  const savedBank = await db.transaction('rw', tables, async () => {
     const existing = await db.questionBanks.get(bankId)
+    if (existing && !options?.overwrite) throw new BankExistsError(existing)
     const bank: QuestionBank = {
       id: bankId,
       title: meta.title.trim() || 'Ngân hàng đề chưa đặt tên',
@@ -76,7 +105,14 @@ export async function saveQuestionBankWithQuestions(
       revision: (existing?.revision ?? 0) + 1,
       questionCount: questions.length,
     }
-    if (existing && options?.overwrite) {
+    if (existing) {
+      const old = await db.questions.where('bankId').equals(bankId).toArray()
+      const kept = new Map(questions.map((q) => [q.id, q]))
+      const stale = old.filter((q) => {
+        const now = kept.get(q.id)
+        return !now || !asksTheSame(q, now)
+      })
+      await db.questionProgress.bulkDelete(stale.map((q) => [bankId, q.id]) as never)
       await db.questions.where('bankId').equals(bankId).delete()
     }
     await db.questionBanks.put(bank)
@@ -98,16 +134,19 @@ export async function updateQuestionBankMeta(
   bankId: QuestionBankId,
   patch: Partial<Pick<QuestionBank, 'title' | 'description' | 'subject' | 'folderId' | 'tags'>>,
 ): Promise<QuestionBank | undefined> {
-  const bank = await db.questionBanks.get(bankId)
-  if (!bank) return undefined
-  const next: QuestionBank = {
-    ...bank,
-    ...patch,
-    title: patch.title !== undefined ? patch.title.trim() || bank.title : bank.title,
-    updatedAt: Date.now(),
-    revision: bank.revision + 1,
-  }
-  await db.questionBanks.put(next)
+  const next = await db.transaction('rw', db.questionBanks, async () => {
+    const bank = await db.questionBanks.get(bankId)
+    if (!bank) return undefined
+    const changed: QuestionBank = {
+      ...bank,
+      ...patch,
+      title: patch.title !== undefined ? patch.title.trim() || bank.title : bank.title,
+      updatedAt: Date.now(),
+      revision: bank.revision + 1,
+    }
+    await db.questionBanks.put(changed)
+    return changed
+  })
   scheduleBackup()
   return next
 }
@@ -115,12 +154,16 @@ export async function updateQuestionBankMeta(
 export async function upsertQuestion(
   bankId: QuestionBankId,
   question: Omit<Question, 'bankId'>,
+  /** What `deleteQuestion` returned, when undoing it. */
+  progress?: QuestionProgress,
 ): Promise<Question> {
-  const saved = await db.transaction('rw', db.questionBanks, db.questions, async () => {
+  const tables = [db.questionBanks, db.questions, db.questionProgress]
+  const saved = await db.transaction('rw', tables, async () => {
     const bank = await db.questionBanks.get(bankId)
     if (!bank) throw new Error(`QuestionBank ${bankId} not found`)
     const row: Question = { ...question, bankId }
     await db.questions.put(row)
+    if (progress) await db.questionProgress.put({ ...progress, bankId, questionId: row.id })
     const count = await db.questions.where('bankId').equals(bankId).count()
     await db.questionBanks.put({
       ...bank,
@@ -137,7 +180,7 @@ export async function upsertQuestion(
 export async function deleteQuestion(
   bankId: QuestionBankId,
   questionId: QuestionId,
-): Promise<Question | undefined> {
+): Promise<{ question: Question; progress?: QuestionProgress } | undefined> {
   const removed = await db.transaction(
     'rw',
     db.questionBanks,
@@ -147,6 +190,7 @@ export async function deleteQuestion(
       const bank = await db.questionBanks.get(bankId)
       const existing = await db.questions.get([bankId, questionId] as never)
       if (!existing) return undefined
+      const progress = await db.questionProgress.get([bankId, questionId] as never)
       await db.questions.delete([bankId, questionId] as never)
       await db.questionProgress.delete([bankId, questionId] as never)
       if (bank) {
@@ -158,7 +202,7 @@ export async function deleteQuestion(
           revision: bank.revision + 1,
         })
       }
-      return existing
+      return { question: existing, progress }
     },
   )
   scheduleBackup()
@@ -210,6 +254,7 @@ export async function resetBankProgress(bankId: QuestionBankId): Promise<void> {
     await db.examSessions.where('bankId').equals(bankId).delete()
     await db.examAttempts.where('bankId').equals(bankId).delete()
   })
+  scheduleBackup()
 }
 
 export async function exportQuestionBankJson(bankId: QuestionBankId): Promise<string | null> {

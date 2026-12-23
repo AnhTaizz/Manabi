@@ -7,8 +7,9 @@ import { Input, Textarea } from '../components/ui/Input'
 import { Segmented } from '../components/ui/Toggle'
 import { useAsync } from '../hooks/useAsync'
 import { listFolders } from '../store/sets'
-import { saveQuestionBankWithQuestions } from '../store/questionBanks'
+import { BankExistsError, saveQuestionBankWithQuestions } from '../store/questionBanks'
 import {
+  decodeText,
   findExistingBankConflict,
   parseQuestionBankInput,
   type ImportFormat,
@@ -16,6 +17,7 @@ import {
 } from '../lib/questionImport'
 import type { QuestionBank } from '../lib/questionSchema'
 import { newId } from '../lib/id'
+import { t } from '../i18n/vi'
 
 const PREVIEW_PAGE_SIZE = 20
 
@@ -33,35 +35,59 @@ export default function ImportBank() {
   const [folderId, setFolderId] = useState('')
   const [dragging, setDragging] = useState(false)
   const [conflict, setConflict] = useState<QuestionBank | null>(null)
+  const [checkedKey, setCheckedKey] = useState('')
   const [conflictAction, setConflictAction] = useState<'new' | 'overwrite'>('new')
+  const [encodingError, setEncodingError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [previewPage, setPreviewPage] = useState(0)
+  const lastMetaSigRef = useRef('')
 
   const report: ParseBankReport | null = useMemo(() => {
     if (!rawText.trim()) return null
-    const fallbackTitle = fileName.replace(/\.(json|csv|tsv|txt)$/i, '').trim() || 'Ngân hàng đề mới'
+    const fallbackTitle = fileName.replace(/\.(json|csv|tsv|txt)$/i, '').trim() || t.bankImport.untitled
     return parseQuestionBankInput(rawText, { format, fallbackTitle })
   }, [rawText, format, fileName])
 
+  const conflictKey =
+    step === 'preview' && report
+      ? `${report.bankMeta.id ?? ''}|${titleOverride.trim() || report.bankMeta.title}`
+      : ''
+  const conflictChecking = Boolean(conflictKey) && checkedKey !== conflictKey
+
   useEffect(() => {
-    if (step !== 'preview' || !report) return
+    if (!conflictKey || !report) return
     let alive = true
     const effectiveTitle = titleOverride.trim() || report.bankMeta.title
     void findExistingBankConflict({ ...report.bankMeta, title: effectiveTitle }).then((found) => {
-      if (alive) setConflict(found ?? null)
+      if (!alive) return
+      setConflict((prev) => {
+        if (prev?.id !== found?.id) setConflictAction('new')
+        return found ?? null
+      })
+      setCheckedKey(conflictKey)
     })
     return () => {
       alive = false
     }
-  }, [step, report, titleOverride])
+  }, [conflictKey, report, titleOverride])
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return
+    setEncodingError('')
     setFileName(file.name)
     setTitleOverride('')
     setSubjectOverride('')
-    const text = await file.text()
+    setConflict(null)
+    setConflictAction('new')
+    lastMetaSigRef.current = ''
+    const bytes = await file.arrayBuffer()
+    const text = decodeText(bytes)
+    if (text === null) {
+      setRawText('')
+      setEncodingError(t.bankImport.badEncoding)
+      return
+    }
     setRawText(text)
     if (file.name.toLowerCase().endsWith('.json')) setFormat('json')
     else if (file.name.toLowerCase().endsWith('.tsv')) setFormat('tsv')
@@ -71,15 +97,24 @@ export default function ImportBank() {
 
   const goPreview = () => {
     if (!report) return
-    if (!titleOverride.trim() && report.bankMeta.title) setTitleOverride(report.bankMeta.title)
-    if (!subjectOverride.trim() && report.bankMeta.subject) setSubjectOverride(report.bankMeta.subject)
+    const sig = `${report.bankMeta.id ?? ''}|${report.bankMeta.title}|${report.bankMeta.subject ?? ''}`
+    if (sig !== lastMetaSigRef.current) {
+      setTitleOverride(report.bankMeta.title)
+      setSubjectOverride(report.bankMeta.subject ?? '')
+      setConflict(null)
+      setConflictAction('new')
+      lastMetaSigRef.current = sig
+    } else {
+      if (!titleOverride.trim() && report.bankMeta.title) setTitleOverride(report.bankMeta.title)
+      if (!subjectOverride.trim() && report.bankMeta.subject) setSubjectOverride(report.bankMeta.subject)
+    }
     setPreviewPage(0)
     setSaveError('')
     setStep('preview')
   }
 
   const commit = async () => {
-    if (!report || report.errors.length > 0 || report.questions.length === 0 || saving) return
+    if (!report || report.errors.length > 0 || report.questions.length === 0 || saving || conflictChecking) return
     setSaving(true)
     setSaveError('')
     try {
@@ -103,7 +138,12 @@ export default function ImportBank() {
       )
       navigate(`/bank/${saved.id}`)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Không thể lưu ngân hàng đề.')
+      if (err instanceof BankExistsError) {
+        setConflict(err.bank)
+        setConflictAction('new')
+      } else {
+        setSaveError(err instanceof Error ? err.message : 'Không thể lưu ngân hàng đề.')
+      }
     } finally {
       setSaving(false)
     }
@@ -162,13 +202,21 @@ export default function ImportBank() {
               <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
                 Chọn tệp từ máy
               </Button>
-              {rawText && (
+              {(rawText || encodingError) && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => {
                     setRawText('')
                     setFileName('')
+                    setFormat('auto')
+                    setTitleOverride('')
+                    setSubjectOverride('')
+                    setConflict(null)
+                    setConflictAction('new')
+                    setEncodingError('')
+                    setSaveError('')
+                    lastMetaSigRef.current = ''
                     if (fileRef.current) fileRef.current.value = ''
                   }}
                 >
@@ -207,6 +255,12 @@ export default function ImportBank() {
               placeholder='Dán JSON chuẩn Manabi (hoặc exam.json), CSV hoặc TSV có dòng tiêu đề...'
             />
           </div>
+
+          {encodingError && (
+            <div role="alert" className="rounded-lg bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+              {encodingError}
+            </div>
+          )}
 
           {report && (
             <div
@@ -449,7 +503,7 @@ export default function ImportBank() {
               </Button>
               <Button
                 onClick={() => void commit()}
-                disabled={saving || report.errors.length > 0 || report.questions.length === 0}
+                disabled={saving || conflictChecking || report.errors.length > 0 || report.questions.length === 0}
               >
                 {saving ? 'Đang lưu…' : `Lưu ngân hàng (${report.questions.length} câu)`}
               </Button>

@@ -1,7 +1,10 @@
-import { parseDelimitedTable } from './csv'
+import { detectDelimiter, parseDelimitedTable } from './csv'
 import { db } from './db'
+import { fold } from './search'
+import { t } from '../i18n/vi'
 import {
   adaptLegacyExamJson,
+  QUESTION_SCHEMA_VERSION,
   hasPositionalOptionReference,
   isLegacyExamFile,
   isQuestionGradable,
@@ -44,7 +47,9 @@ export interface ParseBankReport {
   }
 }
 
-const MAX_INPUT_BYTES = 20 * 1024 * 1024
+const m = t.bankImport
+
+export const MAX_INPUT_BYTES = 20 * 1024 * 1024
 const MAX_QUESTIONS = 5000
 const VALID_TYPES: ReadonlySet<string> = new Set<QuestionType>([
   'single_choice',
@@ -55,65 +60,101 @@ const VALID_TYPES: ReadonlySet<string> = new Set<QuestionType>([
 function detectFormat(raw: string): 'json' | 'csv' | 'tsv' {
   const trimmed = raw.replace(/^\uFEFF/, '').trim()
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json'
-  const firstLine = trimmed.split(/\r?\n/, 1)[0] ?? ''
-  const tabs = (firstLine.match(/\t/g) ?? []).length
-  const commas = (firstLine.match(/,/g) ?? []).length
-  return tabs > commas ? 'tsv' : 'csv'
+  return detectDelimiter(trimmed) === '\t' ? 'tsv' : 'csv'
 }
 
-function parseBool(v: string | undefined): boolean | undefined {
-  if (!v) return undefined
-  const s = v.trim().toLowerCase()
-  if (s === 'true' || s === '1' || s === 'yes') return true
-  if (s === 'false' || s === '0' || s === 'no') return false
+/**
+ * Reads the bytes of a file as text. Excel's plain "CSV" is not UTF-8, and
+ * reading it as if it were replaces every accented letter for good, so that is
+ * refused (null) instead. UTF-16 is recognised by its byte order mark.
+ */
+export function decodeText(bytes: ArrayBuffer): string | null {
+  const [a, b] = new Uint8Array(bytes.slice(0, 2))
+  const encoding = a === 0xff && b === 0xfe ? 'utf-16le' : a === 0xfe && b === 0xff ? 'utf-16be' : 'utf-8'
+  try {
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+function parseBool(v: string): boolean | undefined {
+  const s = fold(v.trim())
+  if (['true', '1', 'yes', 'co', 'x'].includes(s)) return true
+  if (['false', '0', 'no', 'khong'].includes(s)) return false
   return undefined
 }
 
-function resolveCorrectTokens(
-  raw: string,
-  options: QuestionOption[],
-): { ids: string[]; invalidTokens: string[] } {
-  const trimmed = raw.trim()
-  if (!trimmed) return { ids: [], invalidTokens: [] }
-  const tokens = trimmed
-    .split(/[;,|]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+/** One option column, or one option in a JSON file, before blanks are dropped. */
+interface OptionSlot {
+  id: string
+  content: string
+  /** What the key may call it: "a", "0", "opt-0"… in lower case. */
+  names: string[]
+}
 
+/**
+ * Finds the options a written key means. Names belong to the column, not to the
+ * place among the filled-in cells: with option_b blank, "C" is still option_c.
+ */
+function resolveKey(
+  tokens: string[],
+  slots: OptionSlot[],
+  byInternalId: boolean,
+): { ids: string[]; invalid: string[] } {
   const ids: string[] = []
-  const invalidTokens: string[] = []
-
-  for (const tok of tokens) {
-    // 1. Direct option ID match
-    const byId = options.find((o) => o.id === tok)
-    if (byId) {
-      if (!ids.includes(byId.id)) ids.push(byId.id)
-      continue
-    }
-    // 2. Single letter A..Z (0-based index)
-    if (/^[A-Za-z]$/.test(tok)) {
-      const idx = tok.toUpperCase().charCodeAt(0) - 65
-      if (idx >= 0 && idx < options.length) {
-        if (!ids.includes(options[idx].id)) ids.push(options[idx].id)
-      } else {
-        invalidTokens.push(tok)
-      }
-      continue
-    }
-    // 3. 0-based numeric index
-    if (/^\d+$/.test(tok)) {
-      const idx = Number(tok)
-      if (idx >= 0 && idx < options.length) {
-        if (!ids.includes(options[idx].id)) ids.push(options[idx].id)
-      } else {
-        invalidTokens.push(tok)
-      }
-      continue
-    }
-    invalidTokens.push(tok)
+  const invalid: string[] = []
+  for (const token of tokens) {
+    const slot =
+      slots.find((s) => s.names.includes(token.toLowerCase())) ??
+      (byInternalId ? slots.find((s) => s.id === token) : undefined)
+    if (!slot || !slot.content.trim()) invalid.push(token)
+    else if (!ids.includes(slot.id)) ids.push(slot.id)
   }
+  return { ids, invalid }
+}
 
-  return { ids, invalidTokens }
+const letterAt = (index: number) => String.fromCharCode(97 + index)
+
+/**
+ * The key of a JSON question written as `answer`: a 0-based index, a letter, an
+ * option id, or the text of the option. When two readings disagree the file is
+ * ambiguous and neither is taken.
+ */
+function resolveJsonAnswer(
+  answer: unknown,
+  options: QuestionOption[],
+): { ids: string[]; invalid: string[] } {
+  const ids: string[] = []
+  const invalid: string[] = []
+  for (const one of Array.isArray(answer) ? answer : [answer]) {
+    if (one === null || one === undefined || one === '') continue
+    const matches = new Set<string>()
+    if (typeof one === 'number') {
+      const byIndex = options[one]
+      if (byIndex) matches.add(byIndex.id)
+    } else if (typeof one === 'string') {
+      const text = one.trim()
+      const byId = options.find((o) => o.id === text)
+      if (byId) matches.add(byId.id)
+      else {
+        options.forEach((o, i) => {
+          if (o.content.trim() === text || text.toLowerCase() === letterAt(i) || text === String(i)) {
+            matches.add(o.id)
+          }
+        })
+      }
+    }
+    if (matches.size !== 1) invalid.push(typeof one === 'object' ? JSON.stringify(one) : String(one))
+    else for (const id of matches) if (!ids.includes(id)) ids.push(id)
+  }
+  return { ids, invalid }
+}
+
+/** Ids are text here; a file may well write them as numbers. */
+function asId(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined
 }
 
 interface RawQuestionCandidate {
@@ -132,6 +173,9 @@ interface RawQuestionCandidate {
   metadata?: Record<string, unknown>
   _invalidAnswerIndex?: number
   _invalidCorrectTokens?: string[]
+  /** Problems found while reading the row or object, before the shared checks. */
+  _errors?: string[]
+  _warnings?: string[]
 }
 
 function validateAndFinalize(
@@ -139,19 +183,27 @@ function validateAndFinalize(
   bankMeta: ParsedBankMeta,
   candidates: RawQuestionCandidate[],
   initialErrors: ImportIssue[] = [],
+  initialWarnings: ImportIssue[] = [],
 ): ParseBankReport {
   const errors: ImportIssue[] = [...initialErrors]
-  const warnings: ImportIssue[] = []
+  const warnings: ImportIssue[] = [...initialWarnings]
   const questions: Array<Omit<Question, 'bankId'>> = []
 
   if (candidates.length > MAX_QUESTIONS) {
     errors.push({
       severity: 'error',
-      message: `Vượt quá giới hạn cho phép (${candidates.length} câu > ${MAX_QUESTIONS} câu). Hãy tách nhỏ tệp.`,
+      message: m.tooManyQuestions(candidates.length, MAX_QUESTIONS),
     })
   }
 
   const seenQuestionIds = new Map<string, number>()
+
+  // Two questions at the same place would be interleaved, so the order of the
+  // file decides instead.
+  const places = candidates.map((c) => c.originalIndex)
+  const placesUsable =
+    places.every((n) => Number.isInteger(n) && n > 0) && new Set(places).size === places.length
+  if (!placesUsable) warnings.push({ severity: 'warning', message: m.renumbered })
 
   candidates.forEach((cand, idx) => {
     const loc = idx + 1
@@ -162,10 +214,17 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Trùng ID câu hỏi "${qId}" (đã xuất hiện ở câu ${seenQuestionIds.get(qId)}).`,
+        message: m.at(loc, m.duplicateQuestionId(qId, seenQuestionIds.get(qId)!)),
       })
     } else {
       seenQuestionIds.set(qId, loc)
+    }
+
+    for (const message of cand._errors ?? []) {
+      errors.push({ severity: 'error', location: loc, questionId: qId, message: m.at(loc, message) })
+    }
+    for (const message of cand._warnings ?? []) {
+      warnings.push({ severity: 'warning', location: loc, questionId: qId, message: m.at(loc, message) })
     }
 
     const prompt = cand.prompt.trim()
@@ -174,7 +233,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: thiếu nội dung câu hỏi (prompt).`,
+        message: m.at(loc, m.noPrompt),
       })
     }
 
@@ -186,7 +245,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: loại câu hỏi "${cand.type}" chưa được hỗ trợ (dùng single_choice, multiple_choice hoặc true_false).`,
+        message: m.at(loc, m.unknownType(cand.type)),
       })
     }
 
@@ -196,7 +255,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: cần ít nhất 2 phương án trả lời (hiện có ${options.length}).`,
+        message: m.at(loc, m.tooFewOptions(options.length)),
       })
     }
 
@@ -208,14 +267,14 @@ function validateAndFinalize(
           severity: 'error',
           location: loc,
           questionId: qId,
-          message: `Câu ${loc}: phương án thứ ${oi + 1} thiếu ID.`,
+          message: m.at(loc, m.optionNoId(oi + 1)),
         })
       } else if (seenOptIds.has(opt.id)) {
         errors.push({
           severity: 'error',
           location: loc,
           questionId: qId,
-          message: `Câu ${loc}: trùng ID phương án "${opt.id}".`,
+          message: m.at(loc, m.duplicateOptionId(opt.id)),
         })
       } else {
         seenOptIds.add(opt.id)
@@ -225,7 +284,7 @@ function validateAndFinalize(
           severity: 'error',
           location: loc,
           questionId: qId,
-          message: `Câu ${loc}: phương án thứ ${oi + 1} bị rỗng.`,
+          message: m.at(loc, m.optionEmpty(oi + 1)),
         })
       }
     }
@@ -235,7 +294,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: chỉ số đáp án (${cand._invalidAnswerIndex}) nằm ngoài phạm vi phương án (0..${Math.max(0, options.length - 1)}).`,
+        message: m.at(loc, m.answerOutOfRange(cand._invalidAnswerIndex, Math.max(0, options.length - 1))),
       })
     }
 
@@ -244,7 +303,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: đáp án "${cand._invalidCorrectTokens.join(', ')}" nằm ngoài phạm vi phương án.`,
+        message: m.at(loc, m.answerUnknown(cand._invalidCorrectTokens.join(', '))),
       })
     }
 
@@ -255,7 +314,7 @@ function validateAndFinalize(
           severity: 'error',
           location: loc,
           questionId: qId,
-          message: `Câu ${loc}: mã đáp án đúng "${cid}" không tồn tại trong danh sách phương án.`,
+          message: m.at(loc, m.keyMissing(cid)),
         })
       } else if (!validCorrectIds.includes(cid)) {
         validCorrectIds.push(cid)
@@ -267,7 +326,7 @@ function validateAndFinalize(
         severity: 'error',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc}: loại ${type} chỉ được có 1 đáp án đúng (hiện có ${validCorrectIds.length}).`,
+        message: m.at(loc, m.tooManyKeys(type, validCorrectIds.length)),
       })
     }
 
@@ -280,7 +339,7 @@ function validateAndFinalize(
         severity: 'warning',
         location: loc,
         questionId: qId,
-        message: `Câu ${loc} (${qId}): chưa có đáp án đúng — sẽ được lưu nhưng không đưa vào chấm điểm.`,
+        message: m.at(loc, m.noKey),
       })
     }
 
@@ -289,7 +348,7 @@ function validateAndFinalize(
 
     questions.push({
       id: qId,
-      originalIndex: cand.originalIndex > 0 ? cand.originalIndex : loc,
+      originalIndex: placesUsable ? cand.originalIndex : loc,
       type,
       prompt: cand.prompt,
       options,
@@ -327,7 +386,7 @@ export function parseQuestionBankInput(
   rawText: string,
   options?: { format?: ImportFormat; fallbackTitle?: string },
 ): ParseBankReport {
-  const fallbackTitle = options?.fallbackTitle?.trim() || 'Ngân hàng đề mới'
+  const fallbackTitle = options?.fallbackTitle?.trim() || m.untitled
   const emptyReport = (
     detectedFormat: ParseBankReport['detectedFormat'],
     message: string,
@@ -341,11 +400,12 @@ export function parseQuestionBankInput(
   })
 
   if (!rawText || !rawText.trim()) {
-    return emptyReport('unknown', 'Chưa có dữ liệu để kiểm tra.')
+    return emptyReport('unknown', m.noData)
   }
 
-  if (rawText.length > MAX_INPUT_BYTES) {
-    return emptyReport('unknown', 'Tệp vượt quá giới hạn 20 MB.')
+  // A character takes up to three bytes, so most files need no exact count.
+  if (rawText.length * 3 > MAX_INPUT_BYTES && new Blob([rawText]).size > MAX_INPUT_BYTES) {
+    return emptyReport('unknown', m.tooLarge)
   }
 
   const chosen =
@@ -358,12 +418,17 @@ export function parseQuestionBankInput(
     } catch (err) {
       return emptyReport(
         'json',
-        `JSON không hợp lệ: ${err instanceof Error ? err.message : 'lỗi cú pháp'}.`,
+        m.badJson(err instanceof Error ? err.message : ''),
       )
     }
 
     if (typeof parsed !== 'object' || parsed === null) {
-      return emptyReport('json', 'JSON phải là một đối tượng chứa trường "questions".')
+      return emptyReport('json', m.jsonNoQuestions)
+    }
+
+    const version = (parsed as Record<string, unknown>).schemaVersion
+    if (version !== undefined && Number(version) !== QUESTION_SCHEMA_VERSION) {
+      return emptyReport('json', m.newerSchema(String(version)))
     }
 
     // Legacy samples/exam.json adapter
@@ -391,7 +456,7 @@ export function parseQuestionBankInput(
         : null
 
     if (!rawQuestions) {
-      return emptyReport('json', 'Thiếu mảng "questions" trong tệp JSON.')
+      return emptyReport('json', m.jsonNoQuestions)
     }
 
     const meta: ParsedBankMeta = {
@@ -411,7 +476,7 @@ export function parseQuestionBankInput(
         if (typeof o === 'string') return { id: `opt-${oi}`, content: o }
         const oo = (typeof o === 'object' && o !== null ? o : {}) as Record<string, unknown>
         return {
-          id: typeof oo.id === 'string' ? oo.id : `opt-${oi}`,
+          id: asId(oo.id) ?? `opt-${oi}`,
           content: typeof oo.content === 'string' ? oo.content : '',
           ...(typeof oo.explanation === 'string' && oo.explanation.trim()
             ? { explanation: oo.explanation }
@@ -421,17 +486,29 @@ export function parseQuestionBankInput(
 
       let correctOptionIds: string[] = []
       let invalidAnswerIndex: number | undefined
-      if (Array.isArray(q.correctOptionIds)) {
-        correctOptionIds = q.correctOptionIds.filter((x): x is string => typeof x === 'string')
-      } else if (typeof q.answer === 'number' && Number.isInteger(q.answer)) {
-        if (q.answer >= 0 && q.answer < opts.length) correctOptionIds = [opts[q.answer].id]
-        else invalidAnswerIndex = q.answer
+      let invalidTokens: string[] = []
+      const written = Array.isArray(q.correctOptionIds)
+        ? q.correctOptionIds
+        : q.correctOptionIds === undefined || q.correctOptionIds === null || q.correctOptionIds === ''
+          ? []
+          : [q.correctOptionIds]
+      if (written.length > 0) {
+        for (const key of written) {
+          const id = asId(key)
+          if (id === undefined) invalidTokens.push(JSON.stringify(key))
+          else correctOptionIds.push(id)
+        }
+      } else if (typeof q.answer === 'number' && !(q.answer in opts)) {
+        invalidAnswerIndex = q.answer
+      } else {
+        const resolved = resolveJsonAnswer(q.answer, opts)
+        correctOptionIds = resolved.ids
+        invalidTokens = resolved.invalid
       }
 
       return {
-        id: typeof q.id === 'string' ? q.id : `q${idx + 1}`,
-        originalIndex:
-          typeof q.originalIndex === 'number' && q.originalIndex > 0 ? q.originalIndex : idx + 1,
+        id: asId(q.id) ?? `q${idx + 1}`,
+        originalIndex: typeof q.originalIndex === 'number' ? q.originalIndex : idx + 1,
         type: typeof q.type === 'string' ? q.type : 'single_choice',
         prompt: typeof q.prompt === 'string' ? q.prompt : '',
         options: opts,
@@ -449,6 +526,7 @@ export function parseQuestionBankInput(
             ? (q.metadata as Record<string, unknown>)
             : undefined,
         ...(invalidAnswerIndex !== undefined ? { _invalidAnswerIndex: invalidAnswerIndex } : {}),
+        ...(invalidTokens.length > 0 ? { _invalidCorrectTokens: invalidTokens } : {}),
       }
     })
 
@@ -456,44 +534,85 @@ export function parseQuestionBankInput(
   }
 
   // CSV or TSV
-  const sep = chosen === 'tsv' ? '\t' : ','
-  const { rows } = parseDelimitedTable(rawText, sep)
-  if (rows.length < 2) {
-    return emptyReport(chosen, 'Tệp bảng cần ít nhất 1 dòng tiêu đề và 1 dòng câu hỏi.')
-  }
+  const sep = chosen === 'tsv' ? '\t' : detectDelimiter(rawText) === ';' ? ';' : ','
+  const { rows, lines, badQuoteLines } = parseDelimitedTable(rawText, sep)
+  if (rows.length < 2) return emptyReport(chosen, m.tableTooShort)
 
-  const headers = rows[0].map((h) => h.trim().toLowerCase())
-  const col = (...names: string[]) => headers.findIndex((h) => names.includes(h))
-  const promptCol = col('prompt', 'question', 'cau_hoi', 'câu hỏi')
-  if (promptCol === -1) {
-    return emptyReport(chosen, 'Thiếu cột "prompt" (hoặc "question") trong dòng tiêu đề.')
+  const errors: ImportIssue[] = badQuoteLines.map((line) => ({
+    severity: 'error',
+    message: m.badQuote(line),
+  }))
+  const warnings: ImportIssue[] = []
+
+  // "Đáp án", "dap_an" and "DAP AN" are the same heading.
+  const headers = rows[0].map((h) => fold(h).trim().replace(/[\s_-]+/g, '_'))
+  const known = new Set<number>()
+  const col = (...names: string[]) => {
+    const index = headers.findIndex((h) => names.includes(h))
+    if (index !== -1) known.add(index)
+    return index
   }
+  const promptCol = col('prompt', 'question', 'cau_hoi', 'noi_dung', 'de_bai')
+  if (promptCol === -1) return emptyReport(chosen, m.noPromptColumn)
 
   const idCol = col('id')
   const typeCol = col('type', 'loai')
-  const correctCol = col('correct', 'answer', 'correct_option_ids', 'dap_an')
-  const expCol = col('explanation', 'giai_thich')
+  const correctCol = col('correct', 'answer', 'correct_option_ids', 'dap_an', 'dap_an_dung')
+  const expCol = col('explanation', 'giai_thich', 'loi_giai')
   const chapCol = col('chapter', 'chuong')
   const diffCol = col('difficulty', 'do_kho')
   const tagsCol = col('tags')
   const sourceCol = col('source', 'nguon')
   const lockCol = col('lock_order', 'lockoptionorder')
 
-  const optionCols: number[] = []
-  headers.forEach((h, i) => {
-    if (/^option_[a-z0-9]+$/.test(h) || /^opt[_-]?\d+$/.test(h)) optionCols.push(i)
+  // The heading says which option a column holds, wherever the column stands.
+  const optionCols: { column: number; index: number; names: string[] }[] = []
+  const numbered = headers.map((h) => /^(?:option|opt|phuong_an)_?(\d+)$/.exec(h)?.[1])
+  const firstNumber = numbered.includes('0') ? 0 : 1
+  headers.forEach((h, column) => {
+    const letter = /^(?:option|opt|phuong_an)_([a-z])$/.exec(h)?.[1] ?? /^([a-h])$/.exec(h)?.[1]
+    if (letter) {
+      const index = letter.charCodeAt(0) - 97
+      optionCols.push({ column, index, names: [letter, String(index)] })
+    } else if (numbered[column] !== undefined) {
+      const n = Number(numbered[column])
+      const index = n - firstNumber
+      // Here "1" is the column called 1, not the second one counted from 0.
+      optionCols.push({ column, index, names: [letterAt(index), String(n), `opt-${n}`, `opt_${n}`, `option_${n}`] })
+    } else return
+    known.add(column)
   })
+  optionCols.sort((a, b) => a.index - b.index)
+  if (new Set(optionCols.map((c) => c.index)).size !== optionCols.length) {
+    errors.push({ severity: 'error', message: m.duplicateOptionColumn })
+  }
+  const ignored = rows[0].filter((h, i) => h.trim() !== '' && !known.has(i))
+  if (ignored.length > 0) warnings.push({ severity: 'warning', message: m.unknownColumns(ignored) })
+  if (correctCol === -1) warnings.push({ severity: 'warning', message: m.noKeyColumn })
 
+  const hasNumberedOptions = numbered.some((n) => n !== undefined)
   const candidates: RawQuestionCandidate[] = rows.slice(1).map((cells, idx) => {
     const get = (c: number) => (c >= 0 && c < cells.length ? cells[c] : '')
-    const opts: QuestionOption[] = []
-    optionCols.forEach((cIdx, oi) => {
-      const val = get(cIdx)
-      if (val.trim() !== '') {
-        opts.push({ id: `opt-${oi}`, content: val })
-      }
-    })
-    const { ids, invalidTokens } = resolveCorrectTokens(get(correctCol), opts)
+    const rowErrors: string[] = []
+    // An unquoted comma in a cell pushes the rest of the row one column along.
+    if (cells.slice(headers.length).some((cell) => cell.trim() !== '')) {
+      rowErrors.push(m.tooManyCells(lines[idx + 1], cells.length, headers.length, sep))
+    }
+
+    const slots: OptionSlot[] = optionCols.map((c) => ({
+      id: `opt-${c.index}`,
+      content: get(c.column),
+      names: c.names,
+    }))
+    const filled = slots.filter((s) => s.content.trim() !== '')
+    const lastFilled = slots.findLastIndex((s) => s.content.trim() !== '')
+    const hasGap = filled.length > 0 && filled.length !== lastFilled + 1
+    const tokens = get(correctCol)
+      .split(/[;,|]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    // With numbered headings "opt-1" means that heading, never the internal id.
+    const { ids, invalid } = resolveKey(tokens, slots, !hasNumberedOptions)
     const tagsRaw = get(tagsCol)
       .split(/[;,]/)
       .map((s) => s.trim())
@@ -504,7 +623,7 @@ export function parseQuestionBankInput(
       originalIndex: idx + 1,
       type: get(typeCol).trim() || 'single_choice',
       prompt: get(promptCol),
-      options: opts,
+      options: filled.map(({ id, content }) => ({ id, content })),
       correctOptionIds: ids,
       explanation: get(expCol) || undefined,
       chapter: get(chapCol) || undefined,
@@ -512,7 +631,9 @@ export function parseQuestionBankInput(
       tags: tagsRaw.length > 0 ? tagsRaw : undefined,
       source: get(sourceCol) || undefined,
       lockOptionOrder: parseBool(get(lockCol)),
-      ...(invalidTokens.length > 0 ? { _invalidCorrectTokens: invalidTokens } : {}),
+      ...(invalid.length > 0 ? { _invalidCorrectTokens: invalid } : {}),
+      ...(rowErrors.length > 0 ? { _errors: rowErrors } : {}),
+      ...(hasGap ? { _warnings: [m.optionGap] } : {}),
     }
   })
 
@@ -522,7 +643,7 @@ export function parseQuestionBankInput(
     tags: [],
   }
 
-  return validateAndFinalize(chosen, meta, candidates)
+  return validateAndFinalize(chosen, meta, candidates, errors, warnings)
 }
 
 export async function findExistingBankConflict(

@@ -102,6 +102,8 @@ export interface ExamSession {
   /** In Practice mode, questions whose answer has been confirmed/checked. */
   checkedIds: QuestionId[]
   flaggedIds: QuestionId[]
+  /** Flags the questions already had at the start, so that clearing one is noticed. */
+  initialFlaggedIds?: QuestionId[]
   currentIndex: number
   showExplanation: boolean
   startedAt: number
@@ -136,31 +138,86 @@ export interface ExamAttempt {
   flaggedIds: QuestionId[]
 }
 
+/*
+ * JavaScript's \b only knows ASCII letters, so it sees a word edge before "đ"
+ * and none after "ý". These edges know Vietnamese.
+ */
+const START = '(?<![\\p{L}\\p{N}])'
+const END = '(?![\\p{L}\\p{N}])'
+const LETTER = '\\(?[a-h]\\)?'
+const NOUN =
+  '(?:phương\\s+án|đáp\\s+án|lựa\\s+chọn|câu|ý|options?|answers?|choices?|statements?)'
+const AND = '(?:và|lẫn|hoặc|hay|cùng|and|or|nor|&|\\+)'
+
 /**
- * Detects options that refer to other options by position (e.g. "Cả A và B",
- * "Tất cả các phương án trên", "All of the above"), so shuffling won't break meaning.
+ * Options that point at other options: "Cả A và B", "Tất cả các phương án trên",
+ * "Neither A nor B". Shuffling would leave them pointing at the wrong ones.
+ * A false match only keeps one question in its original order, so when in doubt
+ * these match.
  */
 const POSITIONAL_PATTERNS = [
-  /\bcả\s+[a-d]\s*(?:,|và|&)\s*[a-d]\b/i,
-  /\b[a-d]\s*(?:và|&)\s*[a-d]\s*(?:đều\s+)?(?:đúng|sai)\b/i,
-  /\bcả\s+(?:hai|ba|bốn|2|3|4)\s+(?:đáp\s+án|phương\s+án|ý|câu)\b/i,
-  /\btất\s+cả\s+(?:các\s+)?(?:phương\s+án|đáp\s+án|ý|câu)?\s*(?:trên|đều\s+đúng|đều\s+sai)\b/i,
-  /\bkhông\s+có\s+(?:phương\s+án|đáp\s+án|ý|câu)\s+nào\s*(?:trên|đúng)\b/i,
-  /\b(?:phương\s+án|đáp\s+án|câu)\s+trên\b/i,
-  /\ball\s+of\s+the\s+above\b/i,
-  /\bnone\s+of\s+the\s+above\b/i,
-  /\bboth\s+[a-d]\s+and\s+[a-d]\b/i,
-]
+  // A và B; A, B và C; câu A và câu B; A or B; neither A nor B
+  `${START}${LETTER}(?:\\s*,\\s*${LETTER})*\\s*,?\\s*${AND}\\s*(?:${NOUN}\\s+)?${LETTER}${END}`,
+  // đáp án A; option B
+  `${START}${NOUN}\\s+${LETTER}${END}`,
+  // chỉ A; chỉ có A; trừ A; only A
+  `${START}(?:chỉ(?:\\s+có)?|cả|trừ|only|except)\\s+${LETTER}${END}`,
+  // cả hai đều đúng; cả 3 ý trên; tất cả đều sai; tất cả các phương án trên
+  `${START}(?:tất\\s+cả|cả|mọi|toàn\\s+bộ)\\s+(?:(?:hai|ba|bốn|năm|[2-8])\\s+)?(?:các\\s+)?(?:${NOUN}\\s+)?(?:trên|đều|ở\\s+trên|nêu\\s+trên)${END}`,
+  `${START}(?:tất\\s+cả|cả)\\s+(?:hai|ba|bốn|năm|[2-8]|các)\\s+${NOUN}${END}`,
+  // các ý trên; đáp án còn lại; câu khác
+  `${START}${NOUN}\\s+(?:trên|ở\\s+trên|nêu\\s+trên|còn\\s+lại|khác|above|below)${END}`,
+  // không có đáp án nào đúng; không câu nào
+  `${START}không\\s+(?:có\\s+)?${NOUN}\\s+nào${END}`,
+  // all of the above; none of these; both of the options
+  `${START}(?:all|none|both|neither|either|any)\\s+(?:of\\s+)?(?:the\\s+)?(?:above|these|those|them|two|${NOUN})${END}`,
+  '上記|以上(?:の)?(?:すべて|全て)|いずれも|どれも',
+].map((source) => new RegExp(source, 'iu'))
+
+/** "A, B" without a joining word, in capitals so that "a, b" in maths is left alone. */
+const LETTER_LIST = /(?<![\p{L}\p{N}])[A-H](?:\s*,\s*[A-H])+(?![\p{L}\p{N}])/u
 
 export function hasPositionalOptionReference(options: readonly QuestionOption[]): boolean {
   return options.some((opt) => {
     const text = opt.content.normalize('NFC').trim()
-    return POSITIONAL_PATTERNS.some((re) => re.test(text))
+    return LETTER_LIST.test(text) || POSITIONAL_PATTERNS.some((re) => re.test(text))
   })
 }
 
-export function isQuestionGradable(q: Pick<Question, 'options' | 'correctOptionIds'>): boolean {
-  return q.options.length >= 2 && q.correctOptionIds.length > 0
+const NAMED_LETTER =
+  /(?<![\p{L}\p{N}])(?:[Đđ]áp\s+án|[Pp]hương\s+án|[Ll]ựa\s+chọn|[Cc]âu|[Ýý]|[Cc]họn|[Oo]ptions?|[Aa]nswers?|[Cc]hoices?)(?:\s+(?:đúng|là|is))*\s*:?\s*\(?[A-H]\)?(?![\p{L}\p{N}])/u
+
+/** "Đáp án B đúng vì…": right only while the options stay in their original order. */
+export function namesOptionLetter(text: string | undefined): boolean {
+  return text !== undefined && NAMED_LETTER.test(text.normalize('NFC'))
+}
+
+/** Whether the options must be shown in their original order to keep their meaning. */
+export function needsOriginalOptionOrder(
+  q: Pick<Question, 'prompt' | 'options' | 'explanation' | 'lockOptionOrder'>,
+): boolean {
+  return (
+    q.lockOptionOrder === true ||
+    hasPositionalOptionReference(q.options) ||
+    namesOptionLetter(q.explanation) ||
+    namesOptionLetter(q.prompt)
+  )
+}
+
+/**
+ * A question can be graded when its key names options it really has, and as many
+ * of them as its type allows. Anything else would always count as wrong, or let
+ * two different answers both count as right.
+ */
+export function isQuestionGradable(
+  q: Pick<Question, 'options' | 'correctOptionIds'> & { type?: QuestionType },
+): boolean {
+  if (q.options.length < 2 || q.correctOptionIds.length === 0) return false
+  if (q.type !== undefined && q.type !== 'multiple_choice' && q.correctOptionIds.length > 1) {
+    return false
+  }
+  const ids = new Set(q.options.map((o) => o.id))
+  return q.correctOptionIds.every((id) => ids.has(id))
 }
 
 export interface LegacyExamQuestion {
@@ -180,19 +237,28 @@ export interface LegacyExamFile {
   questions: LegacyExamQuestion[]
 }
 
+const LEGACY_FIELDS = new Set(['id', 'prompt', 'options', 'answer', 'explanation'])
+
+/**
+ * True only when every question has the old shape and nothing more. A file that
+ * mixes shapes or adds fields goes through the v1 reader, which keeps them.
+ */
 export function isLegacyExamFile(data: unknown): data is LegacyExamFile {
   if (typeof data !== 'object' || data === null) return false
   const obj = data as Record<string, unknown>
   if (!Array.isArray(obj.questions) || obj.questions.length === 0) return false
   if ('schemaVersion' in obj) return false
-  const first = obj.questions[0] as Record<string, unknown> | null
-  return (
-    typeof first === 'object' &&
-    first !== null &&
-    Array.isArray(first.options) &&
-    (first.options.length === 0 || typeof first.options[0] === 'string') &&
-    ('answer' in first || !('correctOptionIds' in first))
-  )
+  return obj.questions.every((raw) => {
+    if (typeof raw !== 'object' || raw === null) return false
+    const q = raw as Record<string, unknown>
+    return (
+      Array.isArray(q.options) &&
+      q.options.every((o) => typeof o === 'string') &&
+      (typeof q.id === 'string' || q.id === undefined) &&
+      (Number.isInteger(q.answer) || q.answer === undefined || q.answer === null) &&
+      Object.keys(q).every((key) => LEGACY_FIELDS.has(key))
+    )
+  })
 }
 
 /**

@@ -36,6 +36,7 @@ import {
   isQuestionGradable,
   type Question,
   type QuestionOption,
+  type QuestionProgress,
   type QuestionType,
 } from '../lib/questionSchema'
 
@@ -83,8 +84,11 @@ export default function BankDetail() {
   const [qLockOrder, setQLockOrder] = useState(false)
   const [qError, setQError] = useState('')
 
-  // Undo last deleted question
-  const [lastDeleted, setLastDeleted] = useState<Question | null>(null)
+  // Undo last deleted question (including its study progress)
+  const [lastDeleted, setLastDeleted] = useState<{
+    question: Question
+    progress?: QuestionProgress
+  } | null>(null)
 
   const chapters = useMemo(() => {
     const set = new Set<string>()
@@ -211,7 +215,11 @@ export default function BankDetail() {
       correctOptionIds: validCorrect,
       ...(qExplanation.trim() ? { explanation: qExplanation } : {}),
       ...(qChapter.trim() ? { chapter: qChapter.trim() } : {}),
+      ...(editingQ.difficulty ? { difficulty: editingQ.difficulty } : {}),
+      ...(editingQ.tags && editingQ.tags.length > 0 ? { tags: editingQ.tags } : {}),
+      ...(editingQ.source ? { source: editingQ.source } : {}),
       ...(qLockOrder ? { lockOptionOrder: true } : {}),
+      ...(editingQ.metadata ? { metadata: editingQ.metadata } : {}),
     })
     setEditingQ(null)
     refreshBank()
@@ -228,11 +236,12 @@ export default function BankDetail() {
 
   const handleUndoDelete = async () => {
     if (!lastDeleted) return
-    const { bankId: _b, ...rest } = lastDeleted
-    await upsertQuestion(bank.id, rest)
+    const { bankId: _b, ...rest } = lastDeleted.question
+    await upsertQuestion(bank.id, rest, lastDeleted.progress)
     setLastDeleted(null)
     refreshBank()
     refreshQuestions()
+    refreshProgress()
   }
 
   const toggleReveal = (qId: string) => {
@@ -471,7 +480,7 @@ export default function BankDetail() {
             role="status"
             className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-2.5 text-sm"
           >
-            <span>Đã xóa câu #{lastDeleted.originalIndex}.</span>
+            <span>Đã xóa câu #{lastDeleted.question.originalIndex}.</span>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => void handleUndoDelete()}>
                 {t.common.undo}

@@ -1,92 +1,114 @@
 /**
- * RFC-4180 compliant CSV / TSV parser.
- * Handles UTF-8 BOM, CRLF/LF, quoted fields, escaped quotes (""),
+ * RFC-4180 CSV / TSV parser.
+ * Handles UTF-8 BOM, CRLF/LF/CR, quoted fields, escaped quotes (""),
  * and embedded newlines inside quoted fields.
  */
-export function detectDelimiter(text: string): ',' | '\t' {
-  const clean = text.replace(/^\uFEFF/, '')
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? ''
-  let tabs = 0
-  let commas = 0
+export type Delimiter = ',' | ';' | '\t'
+
+/** Reads the header row. Excel writes ";" where the comma is the decimal mark, as in Vietnam. */
+export function detectDelimiter(text: string): Delimiter {
+  const clean = text.replace(/^\uFEFF/, '').trimStart()
+  const firstLine = clean.split(/\r\n|\n|\r/, 1)[0] ?? ''
+  const counts = { ',': 0, ';': 0, '\t': 0 }
   let inQuotes = false
-  for (let i = 0; i < firstLine.length; i++) {
-    const ch = firstLine[i]
+  for (const ch of firstLine) {
     if (ch === '"') inQuotes = !inQuotes
-    else if (!inQuotes) {
-      if (ch === '\t') tabs++
-      else if (ch === ',') commas++
-    }
+    else if (!inQuotes && (ch === ',' || ch === ';' || ch === '\t')) counts[ch]++
   }
-  return tabs > commas ? '\t' : ','
+  if (counts['\t'] > counts[','] && counts['\t'] > counts[';']) return '\t'
+  return counts[';'] > counts[','] ? ';' : ','
 }
 
-export function parseDelimitedTable(
-  rawText: string,
-  delimiter?: ',' | '\t',
-): { delimiter: ',' | '\t'; rows: string[][] } {
+export interface DelimitedTable {
+  delimiter: Delimiter
+  /** Rows with something in them. */
+  rows: string[][]
+  /** The line in the file each of `rows` starts on, counted from 1. */
+  lines: number[]
+  /** Lines with a quote that is never closed, or closed in the middle of a cell. */
+  badQuoteLines: number[]
+}
+
+export function parseDelimitedTable(rawText: string, delimiter?: Delimiter): DelimitedTable {
   const text = rawText.replace(/^\uFEFF/, '')
   const sep = delimiter ?? detectDelimiter(text)
   const rows: string[][] = []
+  const lines: number[] = []
+  const badQuoteLines: number[] = []
   let row: string[] = []
   let field = ''
+  let quoted = false
   let inQuotes = false
+  let line = 1
+  let rowLine = 1
+  let quoteLine = 1
   let i = 0
+
+  const endField = () => {
+    row.push(field)
+    field = ''
+    quoted = false
+  }
+  const endRow = () => {
+    endField()
+    if (row.some((cell) => cell.trim() !== '')) {
+      rows.push(row)
+      lines.push(rowLine)
+    }
+    row = []
+  }
 
   while (i < text.length) {
     const ch = text[i]
+    const crlf = ch === '\r' && text[i + 1] === '\n'
+    const newline = ch === '\n' || ch === '\r'
+
     if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"'
-          i += 2
-        } else {
-          inQuotes = false
-          i++
-        }
-      } else {
-        field += ch
-        i++
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"'
+        i += 2
+        continue
       }
+      if (ch === '"') {
+        inQuotes = false
+        i++
+        const after = text[i]
+        if (after !== undefined && after !== sep && after !== '\n' && after !== '\r') {
+          // Not a quoted cell after all. "Resilient" nghĩa là gì? keeps its
+          // quotes; if a separator or a line was swallowed on the way, the
+          // file is damaged and guessing would shift or lose questions.
+          if (/[\r\n]/.test(field) || field.includes(sep)) badQuoteLines.push(quoteLine)
+          field = `"${field}"`
+        }
+        continue
+      }
+      if (newline) line++
+      field += crlf ? '\r\n' : ch
+      i += crlf ? 2 : 1
       continue
     }
 
-    if (ch === '"' && field.length === 0) {
+    if (ch === '"' && field === '' && !quoted) {
       inQuotes = true
+      quoted = true
+      quoteLine = line
       i++
-      continue
-    }
-    if (ch === sep) {
-      row.push(field)
-      field = ''
+    } else if (ch === sep) {
+      endField()
       i++
-      continue
-    }
-    if (ch === '\r' && text[i + 1] === '\n') {
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ''
-      i += 2
-      continue
-    }
-    if (ch === '\n' || ch === '\r') {
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ''
+    } else if (newline) {
+      endRow()
+      line++
+      rowLine = line
+      i += crlf ? 2 : 1
+    } else {
+      field += ch
       i++
-      continue
     }
-    field += ch
-    i++
   }
 
-  if (field.length > 0 || row.length > 0) {
-    row.push(field)
-    rows.push(row)
-  }
+  if (inQuotes) badQuoteLines.push(quoteLine)
+  if (field !== '' || row.length > 0) endRow()
 
-  // Drop completely empty trailing lines without dropping rows with content
-  const nonEmpty = rows.filter((r) => r.some((cell) => cell.trim() !== ''))
-  return { delimiter: sep, rows: nonEmpty }
+  return { delimiter: sep, rows, lines, badQuoteLines }
 }
