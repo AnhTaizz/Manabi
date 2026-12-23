@@ -4,7 +4,7 @@ import { Button, IconButton } from './ui/Button'
 import { IconClose, IconShare } from './ui/Icon'
 import { useAsync } from '../hooks/useAsync'
 import { useSettings } from '../store/useSettings'
-import { listSets } from '../store/sets'
+import { getBackupSummary } from '../store/sets'
 import { backupLibrary } from '../store/backup'
 import { t } from '../i18n/vi'
 import { backupReminder, describeLastBackup } from '../lib/backupReminder'
@@ -17,7 +17,7 @@ import { backupReminder, describeLastBackup } from '../lib/backupReminder'
  */
 export function BackupBanner() {
   const { settings, update } = useSettings()
-  const { value: sets } = useAsync(listSets, [])
+  const { value: summary } = useAsync(getBackupSummary, [])
   const [snoozed, setSnoozed] = useState(false)
   const [saving, setSaving] = useState(false)
   // Captured once so the decision cannot flip between renders.
@@ -26,11 +26,11 @@ export function BackupBanner() {
   const state = useMemo(
     () =>
       backupReminder(settings, {
-        setCount: sets?.length ?? 0,
-        oldestSetAt: sets?.length ? Math.min(...sets.map((s) => s.createdAt)) : 0,
+        setCount: summary?.setCount ?? 0,
+        oldestSetAt: summary?.oldestSetAt ?? 0,
         now: renderedAt,
       }),
-    [settings, sets, renderedAt],
+    [settings, summary, renderedAt],
   )
 
   if (!state.due || snoozed) return null

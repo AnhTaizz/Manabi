@@ -5,7 +5,7 @@ import { TopNav } from './TopNav'
 import { InstallBanner } from '../InstallBanner'
 import { BackupBanner } from '../BackupBanner'
 import { useAsync } from '../../hooks/useAsync'
-import { listSets } from '../../store/sets'
+import { hasAnySets } from '../../store/sets'
 
 /** Chromeless routes: study modes take over the whole viewport. */
 const FULL_BLEED = /\/set\/[^/]+\/(flashcards|learn|write|spell|test|match|gravity)/
@@ -34,14 +34,18 @@ export function AppShell() {
     window.scrollTo(0, 0)
   }, [location.pathname])
 
-  const { value: sets } = useAsync(listSets, [location.pathname])
+  const onHome = location.pathname === '/'
+  const { value: hasSets } = useAsync(
+    () => (onHome ? hasAnySets() : Promise.resolve(false)),
+    [onHome],
+  )
 
   return (
     <div className="flex min-h-full flex-col">
       {!fullBleed && <TopNav />}
       {/* Reminders stay on the home page rather than following every screen. */}
-      {location.pathname === '/' && <InstallBanner hasSets={(sets?.length ?? 0) > 0} />}
-      {location.pathname === '/' && <BackupBanner />}
+      {onHome && <InstallBanner hasSets={Boolean(hasSets)} />}
+      {onHome && <BackupBanner />}
       <AnimatePresence mode="wait" initial={false}>
         <motion.main
           key={location.pathname}

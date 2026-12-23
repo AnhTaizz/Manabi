@@ -30,18 +30,35 @@ async function loadStats(): Promise<{ rows: Row[]; progress: Progress[] }> {
     db.modeStats.toArray(),
   ])
 
+  const progressBySet = new Map<string, Map<string, Progress>>()
+  for (const row of progress) {
+    let byTerm = progressBySet.get(row.setId)
+    if (!byTerm) {
+      byTerm = new Map()
+      progressBySet.set(row.setId, byTerm)
+    }
+    byTerm.set(row.termId, row)
+  }
+
+  const statsBySet = new Map<string, ModeStats[]>()
+  for (const row of modeStats) {
+    let list = statsBySet.get(row.setId)
+    if (!list) {
+      list = []
+      statsBySet.set(row.setId, list)
+    }
+    list.push(row)
+  }
+
   const rows = sets.map((set) => {
-    const byTerm = new Map(
-      progress.filter((p) => p.setId === set.id).map((p) => [p.termId, p]),
-    )
-    const tally = tallyMastery(set.terms.filter(isComplete), byTerm)
+    const tally = tallyMastery(set.terms.filter(isComplete), progressBySet.get(set.id) ?? new Map())
     return {
       set,
       mastered: tally.mastered,
       learning: tally.learning,
       total: tally.total,
       percent: tally.percent,
-      stats: modeStats.filter((s) => s.setId === set.id),
+      stats: statsBySet.get(set.id) ?? [],
     }
   })
 

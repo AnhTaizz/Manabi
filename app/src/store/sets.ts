@@ -28,6 +28,18 @@ export async function listSets(): Promise<StudySet[]> {
   return sets.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+export async function hasAnySets(): Promise<boolean> {
+  return (await db.sets.count()) > 0
+}
+
+export async function getBackupSummary(): Promise<{ setCount: number; oldestSetAt: number }> {
+  const [setCount, oldest] = await Promise.all([
+    db.sets.count(),
+    db.sets.orderBy('createdAt').first(),
+  ])
+  return { setCount, oldestSetAt: oldest?.createdAt ?? 0 }
+}
+
 export function getSet(id: SetId): Promise<StudySet | undefined> {
   return db.sets.get(id)
 }

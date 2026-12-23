@@ -6,7 +6,9 @@ import {
   deleteFolder,
   deleteSet,
   duplicateSet,
+  getBackupSummary,
   getSet,
+  hasAnySets,
   listSets,
   moveSetToFolder,
   saveSet,
@@ -100,5 +102,21 @@ describe('folders', () => {
     await deleteFolder(folder.id)
     expect(await getSet(set.id)).toBeDefined()
     expect((await getSet(set.id))?.folderId).toBeUndefined()
+  })
+})
+
+describe('hasAnySets & getBackupSummary', () => {
+  it('reports empty library without reading full sets', async () => {
+    expect(await hasAnySets()).toBe(false)
+    expect(await getBackupSummary()).toEqual({ setCount: 0, oldestSetAt: 0 })
+  })
+
+  it('returns total count and oldest createdAt timestamp', async () => {
+    const newer = await makeSet('Newer')
+    const older = await makeSet('Older')
+    await db.sets.put({ ...older, createdAt: 1000 })
+    await db.sets.put({ ...newer, createdAt: 5000 })
+    expect(await hasAnySets()).toBe(true)
+    expect(await getBackupSummary()).toEqual({ setCount: 2, oldestSetAt: 1000 })
   })
 })
