@@ -247,10 +247,19 @@ export default function Practice() {
             ? prev.filter((x) => x !== optId)
             : [...prev, optId]
           : [optId]
-      persist({
-        ...cur,
-        answers: { ...cur.answers, [current.questionId]: nextPicked },
-      })
+      const clickAt = Date.now()
+      persist(
+        {
+          ...cur,
+          answers: { ...cur.answers, [current.questionId]: nextPicked },
+          answerTimestamps: {
+            ...(cur.answerTimestamps ?? {}),
+            [current.questionId]: clickAt,
+          },
+        },
+        false,
+        clickAt,
+      )
     },
     [latestRef, current, isChecked, locked, persist],
   )

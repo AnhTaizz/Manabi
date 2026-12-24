@@ -102,28 +102,94 @@ function samePicked(a: readonly string[] | undefined, b: readonly string[] | und
   return aa.length === bb.length && aa.every((v, i) => v === bb[i])
 }
 
+function validPreDeadlineTs(ts: unknown, deadline: number | null): number | undefined {
+  if (typeof ts !== 'number' || !Number.isFinite(ts)) return undefined
+  if (deadline != null && ts >= deadline) return undefined
+  return ts
+}
+
 /**
- * Strips any answer changes in `local` that were not legitimately stamped before `deadlineAt`.
- * Guarantees an expired or rejected draft can never sneak back in via `submitExamSession({ local })`.
+ * Consistently merges `local` and `stored` answers + timestamps while enforcing R02
+ * deadline rules and preserving intentional cleared answers (`[]` with a newer pre-deadline
+ * timestamp). Never resurrects an older answer when the latest valid action is clearing all.
  */
-function filterPreDeadlineAnswers(
+function mergeSessionAnswers(
   local: ExamSession,
   stored: ExamSession,
   now: number,
-): ExamSession['answers'] {
-  if (stored.deadlineAt == null || now < stored.deadlineAt) {
-    return local.answers
-  }
-  const deadline = stored.deadlineAt
-  const out: ExamSession['answers'] = { ...stored.answers }
-  for (const [qid, picked] of Object.entries(local.answers)) {
-    if (samePicked(picked, stored.answers[qid])) continue
-    const ts = local.answerTimestamps?.[qid]
-    if (typeof ts === 'number' && Number.isFinite(ts) && ts < deadline) {
-      out[qid] = picked
+  mode: 'replace' | 'merge',
+): { answers: ExamSession['answers']; answerTimestamps?: Record<string, number> } {
+  const deadline = stored.deadlineAt ?? null
+  const pastDeadline = deadline != null && now >= deadline
+  const allQids = new Set<string>([
+    ...Object.keys(stored.answers),
+    ...Object.keys(stored.answerTimestamps ?? {}),
+    ...Object.keys(local.answers),
+    ...Object.keys(local.answerTimestamps ?? {}),
+  ])
+
+  const answers: ExamSession['answers'] = {}
+  const timestamps: Record<string, number> = {}
+
+  for (const qid of allQids) {
+    const storedPicked = stored.answers[qid] ?? []
+    const storedTs = validPreDeadlineTs(stored.answerTimestamps?.[qid], deadline)
+    const storedTouched = storedTs !== undefined || storedPicked.length > 0
+
+    const localPicked = local.answers[qid] ?? []
+    const localTs = validPreDeadlineTs(local.answerTimestamps?.[qid], deadline)
+
+    if (mode === 'replace') {
+      if (!pastDeadline) {
+        if (localPicked.length > 0 || localTs !== undefined) {
+          answers[qid] = localPicked
+          if (localTs !== undefined) timestamps[qid] = localTs
+        }
+      } else if (!samePicked(localPicked, storedPicked) && localTs !== undefined) {
+        answers[qid] = localPicked
+        timestamps[qid] = localTs
+      } else if (storedTouched) {
+        answers[qid] = storedPicked
+        if (storedTs !== undefined) timestamps[qid] = storedTs
+      }
+      continue
+    }
+
+    // mode === 'merge' (local.revision < stored.revision)
+    const localEligible = pastDeadline
+      ? localTs !== undefined
+      : localTs !== undefined || localPicked.length > 0
+
+    if (!localEligible && !storedTouched) continue
+    if (localEligible && !storedTouched) {
+      answers[qid] = localPicked
+      if (localTs !== undefined) timestamps[qid] = localTs
+    } else if (!localEligible && storedTouched) {
+      answers[qid] = storedPicked
+      if (storedTs !== undefined) timestamps[qid] = storedTs
+    } else if (localTs !== undefined && storedTs !== undefined) {
+      if (localTs > storedTs) {
+        answers[qid] = localPicked
+        timestamps[qid] = localTs
+      } else {
+        // storedTs >= localTs (including equal timestamps -> higher-revision stored wins)
+        answers[qid] = storedPicked
+        timestamps[qid] = storedTs
+      }
+    } else if (localTs !== undefined && storedTs === undefined) {
+      answers[qid] = localPicked
+      timestamps[qid] = localTs
+    } else {
+      // Legacy session without local timestamp: stored (higher revision) wins
+      answers[qid] = storedPicked
+      if (storedTs !== undefined) timestamps[qid] = storedTs
     }
   }
-  return out
+
+  return {
+    answers,
+    ...(Object.keys(timestamps).length > 0 ? { answerTimestamps: timestamps } : {}),
+  }
 }
 
 /**
@@ -249,10 +315,11 @@ export async function saveExamSession(
     if (!options?.force && stored.revision > session.revision) {
       return { ok: false, conflict: true, remote: stored }
     }
-    const safeAnswers = filterPreDeadlineAnswers(session, stored, now)
+    const merged = mergeSessionAnswers(session, stored, now, 'replace')
     const next: ExamSession = {
       ...session,
-      answers: safeAnswers,
+      answers: merged.answers,
+      answerTimestamps: merged.answerTimestamps,
       // Fixed when the session was made; a stale copy must not move them.
       startedAt: stored.startedAt,
       deadlineAt: stored.deadlineAt,
@@ -281,10 +348,6 @@ export async function abandonExamSession(sessionId: string): Promise<void> {
     if (stored?.status === 'in_progress') await db.examSessions.delete(sessionId)
   })
   broadcastSessionUpdate({ sessionId, tabId: TAB_ID, revision: 0 })
-}
-
-function answered(answers: ExamSession['answers']): ExamSession['answers'] {
-  return Object.fromEntries(Object.entries(answers).filter(([, picked]) => picked.length > 0))
 }
 
 /**
@@ -329,26 +392,22 @@ export async function submitExamSession(
       const local = options?.local
       let session = stored
       if (local && local.revision >= stored.revision) {
+        const merged = mergeSessionAnswers(local, stored, now, 'replace')
         session = {
           ...stored,
-          answers: filterPreDeadlineAnswers(local, stored, now),
+          answers: merged.answers,
+          answerTimestamps: merged.answerTimestamps,
           checkedIds: local.checkedIds,
           flaggedIds: local.flaggedIds,
         }
       } else if (local) {
         if (!options?.merge) throw new SessionConflictError(stored)
-        const safeLocal = filterPreDeadlineAnswers(local, stored, now)
-        const merged: ExamSession['answers'] = { ...answered(stored.answers) }
-        for (const [qid, picked] of Object.entries(answered(safeLocal))) {
-          if (!merged[qid]) {
-            merged[qid] = picked
-          } else {
-            const localTs = local.answerTimestamps?.[qid] ?? 0
-            const storedTs = stored.answerTimestamps?.[qid] ?? 0
-            if (localTs > storedTs) merged[qid] = picked
-          }
+        const merged = mergeSessionAnswers(local, stored, now, 'merge')
+        session = {
+          ...stored,
+          answers: merged.answers,
+          answerTimestamps: merged.answerTimestamps,
         }
-        session = { ...stored, answers: merged }
       }
 
       // An exam reopened days after its deadline still ended at the deadline.
