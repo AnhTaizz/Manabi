@@ -44,12 +44,12 @@ try {
       if (i === 1) {
         // Reload mid-exam to verify IndexedDB autosave & recovery
         await page.reload({ waitUntil: 'networkidle' })
-        await page.getByText(/Danh sách câu \(2\/4\)/).last().waitFor()
+        await page.locator('aside').getByText('Danh sách câu (2/4)').waitFor()
       }
       if (i < 3) await page.getByRole('button', { name: 'Câu tiếp' }).click()
     }
     // Submit via confirmation modal (double-click guard)
-    await page.getByRole('button', { name: 'Nộp bài' }).first().click()
+    await page.locator('header').getByRole('button', { name: 'Nộp bài' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
     await page.waitForURL('**/result/*', { timeout: 10000 })
     await page.getByText('2,5 / 10 điểm').waitFor()
@@ -63,7 +63,7 @@ try {
   await check('mock exam: all blank scores 0/4 (0 / 10 điểm) with unanswered warning', async () => {
     await page.goto(`${examBankUrl}/exam`, { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: 'Bắt đầu thi thử' }).click()
-    await page.getByRole('button', { name: 'Nộp bài' }).first().click()
+    await page.locator('header').getByRole('button', { name: 'Nộp bài' }).click()
     await page.getByText('Bạn còn 4 câu chưa trả lời').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
     await page.waitForURL('**/result/*', { timeout: 10000 })
