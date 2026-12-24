@@ -115,20 +115,34 @@ export interface BankReplacementImpact {
   isOlder: boolean
 }
 
+export interface SetReplacementImpact {
+  id: string
+  title: string
+  existingCount: number
+  incomingCount: number
+  isOlder: boolean
+}
+
+export interface RestoreImpact {
+  setsCount: number
+  banksCount: number
+  replacingSets: number
+  replacingSetDetails: SetReplacementImpact[]
+  replacingBanks: BankReplacementImpact[]
+  skippedBanks: string[]
+}
+
 export type BackupInspection =
-  | {
+  | ({
       ok: true
       kind: 'library' | 'set'
-      setsCount: number
-      banksCount: number
-      replacingSets: number
-      replacingBanks: BankReplacementImpact[]
-    }
+    } & RestoreImpact)
   | {
       ok: false
       error: string
       issues: string[]
       canPartialRecover: boolean
+      partialImpact?: RestoreImpact
     }
 
 function isTermish(value: unknown): value is Term {
@@ -506,9 +520,58 @@ function validateLibraryPayload(data: Record<string, unknown>):
   }
 }
 
+async function computeRestoreImpact(
+  sets: StudySet[],
+  banks: QuestionBank[],
+  questions: Question[],
+  skippedBanks: string[],
+): Promise<RestoreImpact> {
+  const existingSets = await db.sets.bulkGet(sets.map((s) => s.id))
+  const replacingSetDetails: SetReplacementImpact[] = []
+  sets.forEach((incoming, i) => {
+    const existing = existingSets[i]
+    if (!existing) return
+    replacingSetDetails.push({
+      id: incoming.id,
+      title: incoming.title,
+      existingCount: existing.terms.length,
+      incomingCount: incoming.terms.length,
+      isOlder: incoming.updatedAt > 0 && existing.updatedAt > 0 && incoming.updatedAt < existing.updatedAt,
+    })
+  })
+
+  const existingBanks = await db.questionBanks.bulkGet(banks.map((b) => b.id))
+  const qCountByBank = new Map<string, number>()
+  for (const q of questions) {
+    qCountByBank.set(q.bankId, (qCountByBank.get(q.bankId) ?? 0) + 1)
+  }
+  const replacingBanks: BankReplacementImpact[] = []
+  banks.forEach((incoming, i) => {
+    const existing = existingBanks[i]
+    if (!existing) return
+    replacingBanks.push({
+      id: incoming.id,
+      title: incoming.title,
+      existingCount: existing.questionCount,
+      incomingCount: qCountByBank.get(incoming.id) ?? 0,
+      isOlder: incoming.updatedAt > 0 && existing.updatedAt > 0 && incoming.updatedAt < existing.updatedAt,
+    })
+  })
+
+  return {
+    setsCount: sets.length,
+    banksCount: banks.length,
+    replacingSets: replacingSetDetails.length,
+    replacingSetDetails,
+    replacingBanks,
+    skippedBanks,
+  }
+}
+
 /**
  * Validates a backup file and inspects what existing data on this device would be replaced,
- * without writing anything to IndexedDB.
+ * without writing anything to IndexedDB. Reuses the exact same impact calculation for both
+ * full restore and user-confirmed partial recovery.
  */
 export async function inspectBackup(json: string): Promise<BackupInspection> {
   let parsed: unknown
@@ -531,42 +594,29 @@ export async function inspectBackup(json: string): Promise<BackupInspection> {
     const { payload } = validated
     if (payload.issues.length > 0) {
       const intactBanks = payload.banks.filter((b) => !payload.damagedBankIds.has(b.id))
+      const intactBankIds = new Set(intactBanks.map((b) => b.id))
+      const intactQuestions = payload.questions.filter((q) => intactBankIds.has(q.bankId))
+      const skippedBanks = payload.banks
+        .filter((b) => payload.damagedBankIds.has(b.id))
+        .map((b) => b.title || b.id)
       const canPartialRecover = payload.sets.length > 0 || intactBanks.length > 0
+      const partialImpact = canPartialRecover
+        ? await computeRestoreImpact(payload.sets, intactBanks, intactQuestions, skippedBanks)
+        : undefined
       return {
         ok: false,
         error: t.backup.corruptBackup(payload.issues.length),
         issues: payload.issues,
         canPartialRecover,
+        ...(partialImpact ? { partialImpact } : {}),
       }
     }
 
-    const existingSetIds = new Set(await db.sets.toCollection().primaryKeys())
-    const replacingSets = payload.sets.filter((s) => existingSetIds.has(s.id)).length
-    const existingBanks = await db.questionBanks.bulkGet(payload.banks.map((b) => b.id))
-    const qCountByBank = new Map<string, number>()
-    for (const q of payload.questions) {
-      qCountByBank.set(q.bankId, (qCountByBank.get(q.bankId) ?? 0) + 1)
-    }
-    const replacingBanks: BankReplacementImpact[] = []
-    payload.banks.forEach((incoming, i) => {
-      const existing = existingBanks[i]
-      if (!existing) return
-      replacingBanks.push({
-        id: incoming.id,
-        title: incoming.title,
-        existingCount: existing.questionCount,
-        incomingCount: qCountByBank.get(incoming.id) ?? 0,
-        isOlder: incoming.updatedAt > 0 && existing.updatedAt > 0 && incoming.updatedAt < existing.updatedAt,
-      })
-    })
-
+    const impact = await computeRestoreImpact(payload.sets, payload.banks, payload.questions, [])
     return {
       ok: true,
       kind: 'library',
-      setsCount: payload.sets.length,
-      banksCount: payload.banks.length,
-      replacingSets,
-      replacingBanks,
+      ...impact,
     }
   }
 
@@ -582,7 +632,9 @@ export async function inspectBackup(json: string): Promise<BackupInspection> {
       setsCount: 1,
       banksCount: 0,
       replacingSets: 0,
+      replacingSetDetails: [],
       replacingBanks: [],
+      skippedBanks: [],
     }
   }
 

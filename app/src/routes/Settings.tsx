@@ -4,7 +4,7 @@ import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { Segmented, Toggle } from '../components/ui/Toggle'
 import { useSettings } from '../store/useSettings'
-import { importBackup, inspectBackup, wipeLibrary, type BackupInspection } from '../lib/backup'
+import { importBackup, inspectBackup, wipeLibrary, type RestoreImpact } from '../lib/backup'
 import { backupLibrary } from '../store/backup'
 import { daysSinceBackup, describeLastBackup } from '../lib/backupReminder'
 import {
@@ -42,9 +42,13 @@ export default function SettingsPage() {
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string; issues?: string[] } | null>(null)
   const [pendingRestore, setPendingRestore] = useState<{
     json: string
-    inspection: Extract<BackupInspection, { ok: true }>
+    allowPartial: boolean
+    impact: RestoreImpact
   } | null>(null)
-  const [pendingPartialJson, setPendingPartialJson] = useState<string | null>(null)
+  const [pendingPartial, setPendingPartial] = useState<{
+    json: string
+    impact: RestoreImpact
+  } | null>(null)
   const [confirmWipe, setConfirmWipe] = useState(false)
   const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [folder, setFolder] = useState<FolderStatus | null>(null)
@@ -66,7 +70,7 @@ export default function SettingsPage() {
   const executeRestore = async (json: string, allowPartial = false) => {
     setMessage(null)
     setPendingRestore(null)
-    setPendingPartialJson(null)
+    setPendingPartial(null)
     try {
       const result = await importBackup(json, { allowPartial })
       setMessage(
@@ -84,17 +88,19 @@ export default function SettingsPage() {
     if (!file) return
     setMessage(null)
     setPendingRestore(null)
-    setPendingPartialJson(null)
+    setPendingPartial(null)
     try {
       const json = await file.text()
       const inspection = await inspectBackup(json)
       if (!inspection.ok) {
         setMessage({ tone: 'bad', text: inspection.error, issues: inspection.issues })
-        if (inspection.canPartialRecover) setPendingPartialJson(json)
+        if (inspection.canPartialRecover && inspection.partialImpact) {
+          setPendingPartial({ json, impact: inspection.partialImpact })
+        }
         return
       }
       if (inspection.replacingSets > 0 || inspection.replacingBanks.length > 0) {
-        setPendingRestore({ json, inspection })
+        setPendingRestore({ json, allowPartial: false, impact: inspection })
         return
       }
       await executeRestore(json, false)
@@ -289,12 +295,25 @@ export default function SettingsPage() {
                 ))}
             </ul>
           )}
-          {pendingPartialJson && (
+          {pendingPartial && (
             <div className="mt-3">
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void executeRestore(pendingPartialJson, true)}
+                onClick={() => {
+                  if (
+                    pendingPartial.impact.replacingSets > 0 ||
+                    pendingPartial.impact.replacingBanks.length > 0
+                  ) {
+                    setPendingRestore({
+                      json: pendingPartial.json,
+                      allowPartial: true,
+                      impact: pendingPartial.impact,
+                    })
+                  } else {
+                    void executeRestore(pendingPartial.json, true)
+                  }
+                }}
               >
                 {t.backup.partialRecoverAction}
               </Button>
@@ -314,7 +333,9 @@ export default function SettingsPage() {
             </Button>
             <Button
               variant="danger"
-              onClick={() => pendingRestore && void executeRestore(pendingRestore.json, false)}
+              onClick={() =>
+                pendingRestore && void executeRestore(pendingRestore.json, pendingRestore.allowPartial)
+              }
             >
               {t.backup.confirmRestoreAction}
             </Button>
@@ -323,17 +344,34 @@ export default function SettingsPage() {
       >
         {pendingRestore && (
           <div className="space-y-3 text-sm text-[var(--oq-text-soft)]">
+            {pendingRestore.allowPartial && pendingRestore.impact.skippedBanks.length > 0 && (
+              <p className="rounded-lg bg-lemon-soft px-3 py-2 text-xs font-semibold text-lemon-ink">
+                Ngân hàng bị hỏng sẽ được bỏ qua và giữ nguyên trên máy:{' '}
+                {pendingRestore.impact.skippedBanks.join(', ')}.
+              </p>
+            )}
             <p>
               Bản sao lưu sẽ thay thế{' '}
-              <strong>{pendingRestore.inspection.replacingSets} bộ thẻ</strong> và{' '}
-              <strong>{pendingRestore.inspection.replacingBanks.length} ngân hàng đề</strong> đang có
+              <strong>{pendingRestore.impact.replacingSets} bộ thẻ</strong> và{' '}
+              <strong>{pendingRestore.impact.replacingBanks.length} ngân hàng đề</strong> đang có
               trên thiết bị này.
             </p>
-            {pendingRestore.inspection.replacingBanks.length > 0 && (
+            {pendingRestore.impact.replacingSetDetails.length > 0 && (
               <ul className="list-disc space-y-1 pl-5 text-xs">
-                {pendingRestore.inspection.replacingBanks.map((b) => (
+                {pendingRestore.impact.replacingSetDetails.map((s) => (
+                  <li key={s.id}>
+                    Bộ thẻ <strong>{s.title}</strong>: hiện có {s.existingCount} thẻ → bản sao lưu có{' '}
+                    {s.incomingCount} thẻ
+                    {s.isOlder && ' (cũ hơn bản hiện tại trên máy)'}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pendingRestore.impact.replacingBanks.length > 0 && (
+              <ul className="list-disc space-y-1 pl-5 text-xs">
+                {pendingRestore.impact.replacingBanks.map((b) => (
                   <li key={b.id}>
-                    <strong>{b.title}</strong>: hiện có {b.existingCount} câu → bản sao lưu có{' '}
+                    Ngân hàng <strong>{b.title}</strong>: hiện có {b.existingCount} câu → bản sao lưu có{' '}
                     {b.incomingCount} câu
                     {b.isOlder && ' (cũ hơn bản hiện tại trên máy)'}
                   </li>
