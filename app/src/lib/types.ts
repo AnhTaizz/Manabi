@@ -1,3 +1,5 @@
+import type { Review } from './schedule'
+
 export type TermId = string
 export type SetId = string
 export type FolderId = string
@@ -46,6 +48,8 @@ export interface Progress {
   lastSeen: number
   /** Flashcards-only bucket: user self-reported knowledge. */
   known?: boolean
+  /** When it comes back for review. Missing on progress from before MNB-007, see `reviewOf`. */
+  review?: Review
 }
 
 export type StudyMode =

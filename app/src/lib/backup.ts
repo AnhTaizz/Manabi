@@ -2,6 +2,7 @@ import { t } from '../i18n/vi'
 import { db } from './db'
 import { newId } from './id'
 import { withReading } from './reading'
+import { parseReview } from './schedule'
 import { clearTabData } from './draft'
 import { clearPlaces } from './place'
 import {
@@ -201,8 +202,11 @@ function normalizeFolder(raw: Row): Folder | null {
 
 function normalizeProgress(raw: Row): Progress | null {
   if (!isId(raw.setId) || !isId(raw.termId)) return null
+  const { review: rawReview, ...rest } = raw
+  const review = parseReview(rawReview)
   return {
-    ...(raw as unknown as Progress),
+    ...(rest as unknown as Progress),
+    ...(review ? { review } : {}),
     box: num(raw.box),
     status: raw.status === 'mastered' || raw.status === 'learning' ? raw.status : 'new',
     seen: num(raw.seen),

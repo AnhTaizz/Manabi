@@ -169,7 +169,7 @@ export default function Test() {
           const ok = picked !== undefined && interchangeable(picked, pair)
           results.set(pair.id, ok)
           if (ok) correct++
-          await recordAnswer(id, pair.id, ok)
+          await recordAnswer(id, pair.id, ok, 'recognition')
         }
         perQuestion.set(question.id, results)
         continue
@@ -186,7 +186,7 @@ export default function Test() {
 
       perQuestion.set(question.id, ok)
       if (ok) correct++
-      await recordAnswer(id, question.term.id, ok)
+      await recordAnswer(id, question.term.id, ok, question.type === 'written' ? 'recall' : 'recognition')
     }
 
     const total = totalWeight(questions)

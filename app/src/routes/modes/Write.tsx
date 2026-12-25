@@ -97,7 +97,7 @@ export default function Write() {
     }
     const verdict = grade(typed, expected, settings.typoTolerance, options)
     setResult(verdict)
-    await recordAnswer(id, current.id, verdict !== 'incorrect')
+    await recordAnswer(id, current.id, verdict !== 'incorrect', 'recall')
   }, [current, expected, id, nextQuestion, promptSide, retype, set, settings.typoTolerance, typed])
 
   const onContinue = useCallback(() => {

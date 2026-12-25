@@ -107,7 +107,7 @@ export default function Gravity() {
     async (term: Term) => {
       setFlash('miss')
       setLastMissed(term)
-      await recordAnswer(id, term.id, false)
+      await recordAnswer(id, term.id, false, 'play')
       const remaining = lives - 1
       setLives(remaining)
       setTimeout(() => setFlash(null), 400)
@@ -155,7 +155,7 @@ export default function Gravity() {
     setLevel(levelFor(nextAnswered))
     setFlash('hit')
     setTimeout(() => setFlash(null), 300)
-    await recordAnswer(id, falling.term.id, true)
+    await recordAnswer(id, falling.term.id, true, 'play')
     spawn(queue)
   }, [
     answeredCount,

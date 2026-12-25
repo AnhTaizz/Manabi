@@ -117,7 +117,7 @@ export default function Learn() {
       if (!question) return
       setAnswered({ grade: result, pickedId })
       lastTermId.current = question.term.id
-      await recordAnswer(id, question.term.id, result !== 'incorrect')
+      await recordAnswer(id, question.term.id, result !== 'incorrect', pickedId ? 'recognition' : 'recall')
     },
     [id, question],
   )
