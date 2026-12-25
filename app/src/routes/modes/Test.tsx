@@ -13,7 +13,7 @@ import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
-import { clearTest, countAnswered, readTest, writeTest } from '../../lib/testSession'
+import { clearTest, countAnswered, hasOutdatedTest, readTest, writeTest } from '../../lib/testSession'
 import { recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
 import {
@@ -27,6 +27,7 @@ import {
   type TestQuestion,
 } from '../../lib/buildTest'
 import { grade } from '../../lib/grade'
+import type { Term } from '../../lib/types'
 
 type Answers = Record<string, string>
 /** Matching answers are keyed `${questionId}:${promptTermId}` -> answer term id. */
@@ -85,12 +86,20 @@ export default function Test() {
   // Going back, following a link or reloading leaves without a chance to ask,
   // so the test waits in this tab until it is handed in or given up.
   const [resumed, setResumed] = useState(false)
+  const [outdated, setOutdated] = useState(false)
   const lookedForTest = useRef(false)
   useEffect(() => {
     if (!terms || lookedForTest.current) return
     lookedForTest.current = true
     const saved = readTest(id, terms)
-    if (!saved) return
+    if (!saved) {
+      if (hasOutdatedTest(id, terms)) {
+        clearTest(id)
+        // oxlint-disable-next-line react/set-state-in-effect
+        setOutdated(true)
+      }
+      return
+    }
     // Reading storage once the set has loaded; the ref keeps it to one run.
     // oxlint-disable-next-line react/set-state-in-effect
     setQuestions(saved.questions)
@@ -123,13 +132,26 @@ export default function Test() {
     stageRef.current?.focus({ preventScroll: true })
   }, [stage])
 
-  const start = useCallback(() => {
-    if (!set) return
-    setQuestions(buildTest(set.terms, { ...config, questionCount: Math.max(1, Math.min(config.questionCount, maxQuestions)) }))
+  const begin = useCallback((next: TestQuestion[]) => {
+    setQuestions(next)
     setAnswers({})
     setMatches({})
     setMarked(null)
-  }, [config, maxQuestions, set])
+    setResumed(false)
+    setOutdated(false)
+  }, [])
+
+  const start = useCallback(() => {
+    if (!set) return
+    begin(buildTest(set.terms, { ...config, questionCount: Math.max(1, Math.min(config.questionCount, maxQuestions)) }))
+  }, [begin, config, maxQuestions, set])
+
+  const wrongTerms = questions && marked ? missedTerms(questions, marked) : []
+  const retryWrong = () => {
+    if (!set) return
+    const retry = { ...config, starredOnly: false, questionCount: wrongTerms.length }
+    begin(buildTest(wrongTerms, retry, Math.random, set.terms))
+  }
 
   const submit = useCallback(async () => {
     if (!questions) return
@@ -190,6 +212,12 @@ export default function Test() {
         className="mx-auto w-full max-w-[820px] flex-1 px-4 py-8 outline-none sm:px-6"
       >
         {!questions ? (
+          <>
+          {outdated && (
+            <p role="status" className="mx-auto mb-5 max-w-lg rounded-lg bg-lemon-soft px-4 py-3 text-sm text-lemon-ink">
+              {t.test.outdated}
+            </p>
+          )}
           <ConfigScreen
             config={config}
             maxQuestions={maxQuestions}
@@ -197,12 +225,15 @@ export default function Test() {
             onChange={setConfig}
             onStart={start}
           />
+          </>
         ) : marked ? (
           <Results
             marked={marked}
             questions={questions}
             answers={answers}
             matches={matches}
+            wrongCount={wrongTerms.length}
+            onRetryWrong={retryWrong}
             onRetake={abandon}
             onBack={leave}
           />
@@ -528,11 +559,22 @@ function QuestionCard({
   )
 }
 
+/** Cards answered wrong or left blank, in the order they were asked. */
+function missedTerms(questions: readonly TestQuestion[], marked: Marked): Term[] {
+  return questions.flatMap((question) => {
+    const result = marked.perQuestion.get(question.id)
+    if (question.type !== 'matching') return result === true ? [] : [question.term]
+    return question.prompts.filter((p) => !(result instanceof Map && result.get(p.id)))
+  })
+}
+
 function Results({
   marked,
   questions,
   answers,
   matches,
+  wrongCount,
+  onRetryWrong,
   onRetake,
   onBack,
 }: {
@@ -540,6 +582,8 @@ function Results({
   questions: TestQuestion[]
   answers: Answers
   matches: Matches
+  wrongCount: number
+  onRetryWrong: () => void
   onRetake: () => void
   onBack: () => void
 }) {
@@ -567,7 +611,10 @@ function Results({
           </ProgressRing>
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Button onClick={onRetake}>{t.test.retake}</Button>
+          {wrongCount > 0 && <Button onClick={onRetryWrong}>{t.test.retryWrong(wrongCount)}</Button>}
+          <Button variant={wrongCount > 0 ? 'secondary' : undefined} onClick={onRetake}>
+            {t.test.retake}
+          </Button>
           <Button variant="secondary" onClick={onBack}>
             {t.common.backToSet}
           </Button>

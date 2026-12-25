@@ -83,6 +83,8 @@ export function buildTest(
   terms: readonly Term[],
   config: TestConfig,
   rng: () => number = Math.random,
+  /** More cards to take wrong choices from, when `terms` is only part of a set. */
+  others: readonly Term[] = [],
 ): TestQuestion[] {
   const enabled = (Object.keys(config.types) as QuestionType[]).filter((t) => config.types[t])
   if (enabled.length === 0 || terms.length === 0) return []
@@ -93,10 +95,13 @@ export function buildTest(
     if (starred.length > 0) pool = starred
   }
 
+  const asked = new Set(pool.map((t) => t.id))
+  const wider = [...pool, ...others.filter((t) => !asked.has(t.id))]
+
   // Multiple choice and true/false need distractors to be meaningful.
   const usable = enabled.filter((type) => {
-    if (type === 'choice') return pool.length >= 4
-    if (type === 'trueFalse') return pool.length >= 2
+    if (type === 'choice') return wider.length >= 4
+    if (type === 'trueFalse') return wider.length >= 2
     if (type === 'matching') return pool.length >= MATCHING_GROUP_SIZE
     return true
   })
@@ -125,7 +130,7 @@ export function buildTest(
 
       case 'choice': {
         const distractors = sample(
-          pool.filter((t) => t.id !== term.id),
+          wider.filter((t) => t.id !== term.id),
           3,
           rng,
         )
@@ -144,7 +149,7 @@ export function buildTest(
       case 'trueFalse': {
         const isTrue = rng() < 0.5
         const other = sample(
-          pool.filter((t) => t.id !== term.id),
+          wider.filter((t) => t.id !== term.id),
           1,
           rng,
         )[0]

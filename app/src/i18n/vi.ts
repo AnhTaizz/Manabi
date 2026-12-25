@@ -367,6 +367,8 @@ export const t = {
     resumed: 'Đã mở lại bài bạn đang làm dở.',
     results: 'Kết quả',
     correctCount: (n: number, total: number) => `Đúng ${n}/${total}`,
+    outdated: 'Bộ thẻ đã thay đổi nên bài bạn đang làm dở không mở lại được. Hãy bắt đầu bài mới.',
+    retryWrong: (n: number) => `Làm lại ${n} câu sai`,
     retake: 'Làm bài mới',
     review: 'Xem lại bài làm',
     noAnswer: 'bỏ trống',
