@@ -192,7 +192,11 @@ export default function ImportBank() {
               type="file"
               accept=".json,.csv,.tsv,application/json,text/csv,text/tab-separated-values"
               aria-label="Chọn tệp ngân hàng đề"
-              onChange={(e) => void loadFile(e.target.files?.[0])}
+              onChange={(e) => {
+                void loadFile(e.target.files?.[0])
+                // Otherwise choosing the same, just corrected file again fires no event.
+                e.target.value = ''
+              }}
               className="sr-only"
             />
             <p className="text-sm font-semibold">
@@ -249,7 +253,7 @@ export default function ImportBank() {
               id="bank-raw-input"
               aria-label="Nội dung ngân hàng đề"
               rows={10}
-              className="short:h-28 font-mono text-xs"
+              className="short:h-28 font-mono"
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder='Dán JSON chuẩn Manabi (hoặc exam.json), CSV hoặc TSV có dòng tiêu đề...'
@@ -497,7 +501,7 @@ export default function ImportBank() {
               </section>
             )}
 
-            <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+            <div className="sticky bottom-0 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[var(--oq-text-soft)]">
                 <span>
                   Hợp lệ: <strong className="text-mint-ink">{report.stats.valid}</strong>/{report.stats.total}

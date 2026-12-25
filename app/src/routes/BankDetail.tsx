@@ -27,7 +27,7 @@ import {
   upsertQuestion,
 } from '../store/questionBanks'
 import { getActiveSessionForBank } from '../store/examSessions'
-import { formatScore10 } from '../lib/examEngine'
+import { countAnswered, formatScore10 } from '../lib/examEngine'
 import { download, slugify } from '../lib/exportSet'
 import { formatRelative } from '../lib/format'
 import { fold } from '../lib/search'
@@ -56,7 +56,8 @@ export default function BankDetail() {
     () => listBankAttempts(id),
     [id],
   )
-  const { value: activeSession } = useAsync(() => getActiveSessionForBank(id), [id])
+  const [showAllAttempts, setShowAllAttempts] = useState(false)
+  const { value: activeSession, refresh: refreshActive } = useAsync(() => getActiveSessionForBank(id), [id])
   const { value: folders = [] } = useAsync(listFolders, [])
 
   const [chapter, setChapter] = useState('')
@@ -173,7 +174,7 @@ export default function BankDetail() {
           { id: 'opt-2', content: '' },
           { id: 'opt-3', content: '' },
         ],
-        correctOptionIds: ['opt-0'],
+        correctOptionIds: [],
       })
       setQType('single_choice')
       setQPrompt('')
@@ -183,7 +184,7 @@ export default function BankDetail() {
         { id: 'opt-2', content: '' },
         { id: 'opt-3', content: '' },
       ])
-      setQCorrect(['opt-0'])
+      setQCorrect([])
       setQExplanation('')
       setQChapter(chapter)
       setQLockOrder(false)
@@ -202,6 +203,10 @@ export default function BankDetail() {
       return
     }
     const validCorrect = qCorrect.filter((cid) => cleanOpts.some((o) => o.id === cid))
+    if (validCorrect.length < qCorrect.length) {
+      setQError(t.banks.correctOptionEmpty)
+      return
+    }
     if ((qType === 'single_choice' || qType === 'true_false') && validCorrect.length > 1) {
       setQError('Câu chọn 1 đáp án chỉ được có 1 đáp án đúng.')
       return
@@ -370,7 +375,7 @@ export default function BankDetail() {
           <span>
             {t.banks.resumeSession(
               activeSession.mode === 'exam' ? t.banks.mockExam : t.banks.practice,
-              Object.keys(activeSession.answers).length,
+              countAnswered(activeSession),
               activeSession.questions.length,
             )}
           </span>
@@ -405,7 +410,7 @@ export default function BankDetail() {
         <section className="mt-8">
           <h2 className="text-base font-bold">{t.banks.history}</h2>
           <div className="mt-2 space-y-2">
-            {attempts.slice(0, 5).map((a) => (
+            {(showAllAttempts ? attempts : attempts.slice(0, 5)).map((a) => (
               <Link
                 key={a.id}
                 to={`/bank/${bank.id}/result/${a.id}`}
@@ -421,6 +426,11 @@ export default function BankDetail() {
               </Link>
             ))}
           </div>
+          {!showAllAttempts && attempts.length > 5 && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllAttempts(true)}>
+              {t.banks.showAllHistory(attempts.length)}
+            </Button>
+          )}
         </section>
       )}
 
@@ -801,6 +811,7 @@ export default function BankDetail() {
                 setConfirmReset(false)
                 refreshProgress()
                 refreshAttempts()
+                refreshActive()
               }}
             >
               Đặt lại
