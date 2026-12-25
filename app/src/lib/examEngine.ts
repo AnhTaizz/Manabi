@@ -197,6 +197,11 @@ export function formatScore10(rawScore10: number): string {
   return rounded.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
 }
 
+/** Questions with something picked; a cleared answer is stored as an empty list and does not count. */
+export function countAnswered(session: Pick<ExamSession, 'questions' | 'answers'>): number {
+  return session.questions.filter((q) => (session.answers[q.questionId]?.length ?? 0) > 0).length
+}
+
 export function getWrongQuestionIds(attempt: Pick<ExamAttempt, 'questions' | 'answers'>): QuestionId[] {
   return attempt.questions
     .filter((q) => gradeQuestion(q, attempt.answers[q.questionId]) === 'wrong')

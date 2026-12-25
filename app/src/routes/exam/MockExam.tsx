@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
 import { Button, ButtonLink } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { NumberInput } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Toggle } from '../../components/ui/Toggle'
 import NotFound from '../NotFound'
@@ -23,7 +23,7 @@ import {
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
-import { selectExamQuestions, type ExamScope } from '../../lib/examEngine'
+import { countAnswered, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
 import type { ExamSession } from '../../lib/questionSchema'
 
 function formatClock(ms: number): string {
@@ -64,6 +64,7 @@ export default function MockExam() {
   const [shuffleQuestions, setShuffleQuestions] = useState(false)
   const [shuffleOptions, setShuffleOptions] = useState(false)
   const [setupError, setSetupError] = useState('')
+  const [excludedNotice, setExcludedNotice] = useState(0)
 
   const doSubmitRef = useRef<(sessionId: string, opts?: { merge?: boolean }) => Promise<void>>(
     async () => {},
@@ -101,7 +102,11 @@ export default function MockExam() {
 
   const doSubmit = useCallback(
     async (sessionId: string, opts?: { merge?: boolean }) => {
-      if (submitting) return
+      if (submitting) {
+        // Let the timer ask again: the submit in progress may still end in a conflict.
+        autoSubmittedRef.current = false
+        return
+      }
       setSubmitting(true)
       setConfirmSubmit(false)
       setSubmitError('')
@@ -122,7 +127,7 @@ export default function MockExam() {
         } else if (err instanceof SessionGoneError) {
           setSessionGone(true)
         } else {
-          setSubmitError(t.exam.autoSubmitFailed)
+          setSubmitError(opts?.merge ? t.exam.autoSubmitFailed : t.exam.submitFailed)
           if (opts?.merge && retryCountRef.current < 3) {
             retryCountRef.current += 1
             const delay = 1000 * 2 ** (retryCountRef.current - 1)
@@ -218,7 +223,7 @@ export default function MockExam() {
       setSetupError(t.exam.selectChapterError)
       return
     }
-    const { snapshots } = selectExamQuestions(questions, progress, {
+    const { snapshots, excludedUngradableCount } = selectExamQuestions(questions, progress, {
       scope,
       rangeStart,
       rangeEnd,
@@ -246,6 +251,7 @@ export default function MockExam() {
       )
       setPendingActive(null)
       setNowMs(created.startedAt)
+      setExcludedNotice(excludedUngradableCount)
       resetSession(created)
     } catch (err) {
       if (err instanceof ActiveSessionError) {
@@ -287,9 +293,7 @@ export default function MockExam() {
   const current = session?.questions[session.currentIndex]
   const selected = current ? (session!.answers[current.questionId] ?? []) : []
   const isFlagged = current ? session!.flaggedIds.includes(current.questionId) : false
-  const answeredCount = session
-    ? session.questions.filter((q) => (session.answers[q.questionId]?.length ?? 0) > 0).length
-    : 0
+  const answeredCount = session ? countAnswered(session) : 0
   const unansweredCount = session ? session.questions.length - answeredCount : 0
   const isTimeLow =
     remainingMs !== null &&
@@ -368,24 +372,24 @@ export default function MockExam() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="exam-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
-                    <Input
+                    <NumberInput
                       id="exam-range-start"
-                      type="number"
                       min={1}
                       max={questions.length}
                       value={rangeStart}
-                      onChange={(e) => setRangeStart(Number(e.target.value) || 1)}
+                      emptyValue={1}
+                      onValueChange={setRangeStart}
                     />
                   </div>
                   <div>
                     <label htmlFor="exam-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
-                    <Input
+                    <NumberInput
                       id="exam-range-end"
-                      type="number"
                       min={1}
                       max={questions.length}
                       value={rangeEnd}
-                      onChange={(e) => setRangeEnd(Number(e.target.value) || questions.length)}
+                      emptyValue={questions.length}
+                      onValueChange={setRangeEnd}
                     />
                   </div>
                 </div>
@@ -416,26 +420,26 @@ export default function MockExam() {
                   <label htmlFor="exam-count" className="mb-1 block text-sm font-semibold">
                     {t.exam.questionCount} (0 = tất cả)
                   </label>
-                  <Input
+                  <NumberInput
                     id="exam-count"
-                    type="number"
                     min={0}
                     max={questions.length}
                     value={count}
-                    onChange={(e) => setCount(Math.max(0, Number(e.target.value) || 0))}
+                    emptyValue={0}
+                    onValueChange={setCount}
                   />
                 </div>
                 <div>
                   <label htmlFor="exam-duration" className="mb-1 block text-sm font-semibold">
                     {t.exam.timeLimit} (0 = {t.exam.noTimeLimit})
                   </label>
-                  <Input
+                  <NumberInput
                     id="exam-duration"
-                    type="number"
                     min={0}
                     max={300}
                     value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Math.max(0, Number(e.target.value) || 0))}
+                    emptyValue={0}
+                    onValueChange={setDurationMinutes}
                   />
                 </div>
               </div>
@@ -466,6 +470,12 @@ export default function MockExam() {
                 {isTimeLow && (
                   <p role="alert" className="rounded-xl bg-coral-soft px-4 py-2.5 text-sm font-bold text-coral-ink">
                     {t.exam.timeLow} ({formatClock(remainingMs!)})
+                  </p>
+                )}
+
+                {excludedNotice > 0 && session.currentIndex === 0 && (
+                  <p role="status" className="rounded-xl bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink">
+                    {t.exam.ungradableExcluded(excludedNotice)}
                   </p>
                 )}
 
@@ -576,6 +586,7 @@ export default function MockExam() {
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={picked}
                           disabled={locked}
                           onClick={() => {
                             const cur = latestRef.current
@@ -833,7 +844,7 @@ export default function MockExam() {
           <p className="text-sm text-[var(--oq-text-soft)]">
             {t.exam.activeSessionBody(
               t.banks.mockExam,
-              Object.keys(pendingActive.answers).length,
+              countAnswered(pendingActive),
               pendingActive.questions.length,
             )}
           </p>

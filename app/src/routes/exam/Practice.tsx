@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
 import { Button, ButtonLink } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { NumberInput } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Toggle } from '../../components/ui/Toggle'
 import { IconCheck, IconClose } from '../../components/ui/Icon'
@@ -24,7 +24,7 @@ import {
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
-import { gradeQuestion, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
+import { countAnswered, gradeQuestion, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
 import type { ExamSession, QuestionId } from '../../lib/questionSchema'
 
 export default function Practice() {
@@ -62,10 +62,11 @@ export default function Practice() {
   } | null>(null)
   const [pendingActive, setPendingActive] = useState<ExamSession | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [excludedNotice, setExcludedNotice] = useState(0)
 
   // Setup state
-  const [scope, setScope] = useState<ExamScope>(retryIds?.length ? 'custom_ids' : 'all')
+  const [scope, setScope] = useState<ExamScope>('all')
   const [rangeStart, setRangeStart] = useState(1)
   const [rangeEnd, setRangeEnd] = useState(50)
   const [chapter, setChapter] = useState('')
@@ -177,7 +178,6 @@ export default function Practice() {
       rangeStart,
       rangeEnd,
       chapter,
-      customQuestionIds: retryIds,
       count: count > 0 ? count : undefined,
       shuffleQuestions,
       shuffleOptions,
@@ -218,16 +218,21 @@ export default function Practice() {
     })
     setPendingRetry(null)
     if (snapshots.length === 0) return
-    const created = await createExamSession(
-      {
-        bank,
-        mode: 'practice',
-        questions: snapshots,
-        showExplanation: true,
-      },
-      { replace: true },
-    )
-    resetSession(created)
+    setActionError('')
+    try {
+      const created = await createExamSession(
+        {
+          bank,
+          mode: 'practice',
+          questions: snapshots,
+          showExplanation: true,
+        },
+        { replace: true },
+      )
+      resetSession(created)
+    } catch {
+      setActionError(t.exam.startFailed)
+    }
   }
 
   const locked = Boolean(submittedElsewhere || sessionGone)
@@ -299,6 +304,7 @@ export default function Practice() {
     const cur = latestRef.current
     if (!cur || submitting || locked) return
     setSubmitting(true)
+    setActionError('')
     try {
       await waitForIdle()
       const fresh = latestRef.current ?? cur
@@ -310,6 +316,7 @@ export default function Practice() {
       if (!mountedRef.current) return
       if (err instanceof SessionConflictError) setConflictRemote(err.remote)
       else if (err instanceof SessionGoneError) setSessionGone(true)
+      else setActionError(t.exam.submitFailed)
     } finally {
       if (mountedRef.current) setSubmitting(false)
     }
@@ -332,7 +339,8 @@ export default function Practice() {
       '3': () => current?.options[2] && toggleOption(current.options[2].id),
       '4': () => current?.options[3] && toggleOption(current.options[3].id),
     },
-    Boolean(session) && !locked,
+    // Shortcuts listen on the window, so an open dialog has to switch them off.
+    Boolean(session) && !locked && !submitting && !confirmAbandon && !pendingRetry && !pendingActive,
   )
 
   if (loading || !checkedExisting) return <ModeLoading />
@@ -393,24 +401,24 @@ export default function Practice() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="practice-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
-                    <Input
+                    <NumberInput
                       id="practice-range-start"
-                      type="number"
                       min={1}
                       max={questions.length}
                       value={rangeStart}
-                      onChange={(e) => setRangeStart(Number(e.target.value) || 1)}
+                      emptyValue={1}
+                      onValueChange={setRangeStart}
                     />
                   </div>
                   <div>
                     <label htmlFor="practice-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
-                    <Input
+                    <NumberInput
                       id="practice-range-end"
-                      type="number"
                       min={1}
                       max={questions.length}
                       value={rangeEnd}
-                      onChange={(e) => setRangeEnd(Number(e.target.value) || questions.length)}
+                      emptyValue={questions.length}
+                      onValueChange={setRangeEnd}
                     />
                   </div>
                 </div>
@@ -440,13 +448,13 @@ export default function Practice() {
                 <label htmlFor="practice-count" className="mb-1 block text-sm font-semibold">
                   {t.exam.questionCount} (0 = tất cả)
                 </label>
-                <Input
+                <NumberInput
                   id="practice-count"
-                  type="number"
                   min={0}
                   max={questions.length}
                   value={count}
-                  onChange={(e) => setCount(Math.max(0, Number(e.target.value) || 0))}
+                  emptyValue={0}
+                  onValueChange={setCount}
                 />
               </div>
 
@@ -480,6 +488,12 @@ export default function Practice() {
               {excludedNotice > 0 && (
                 <p role="status" className="rounded-xl bg-lemon-soft px-4 py-2.5 text-sm font-semibold text-lemon-ink">
                   {t.exam.ungradableExcluded(excludedNotice)}
+                </p>
+              )}
+
+              {actionError && (
+                <p role="alert" className="rounded-xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
+                  {actionError}
                 </p>
               )}
 
@@ -571,6 +585,7 @@ export default function Practice() {
                       <button
                         key={opt.id}
                         type="button"
+                        aria-pressed={picked}
                         disabled={isChecked || locked}
                         onClick={() => toggleOption(opt.id)}
                         className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors ${cls}`}
@@ -691,7 +706,7 @@ export default function Practice() {
         {pendingRetry && (
           <p className="text-sm text-[var(--oq-text-soft)]">
             {t.exam.retryConfirmBody(
-              Object.keys(pendingRetry.existing.answers).length,
+              countAnswered(pendingRetry.existing),
               pendingRetry.existing.questions.length,
             )}
           </p>
@@ -723,7 +738,7 @@ export default function Practice() {
           <p className="text-sm text-[var(--oq-text-soft)]">
             {t.exam.activeSessionBody(
               t.banks.practice,
-              Object.keys(pendingActive.answers).length,
+              countAnswered(pendingActive),
               pendingActive.questions.length,
             )}
           </p>

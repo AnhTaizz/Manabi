@@ -67,7 +67,7 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
           actionAtRef.current = undefined
           try {
             const res = await saveExamSession(toSave, { force, actionAt })
-            if (!mountedRef.current) return
+            // Leaving the screen must not stop the loop: the last action may still be waiting here.
             if (res.ok) {
               const cur = latestRef.current
               if (cur && cur.id === res.session.id) {
@@ -97,7 +97,7 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
               latestRef.current = res.remote
               setSessionState(res.remote)
               dirtyRef.current = false
-              onExpiredRef.current?.(res.remote)
+              if (mountedRef.current) onExpiredRef.current?.(res.remote)
               return
             } else {
               setSessionGone(true)
@@ -106,7 +106,6 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
               return
             }
           } catch {
-            if (!mountedRef.current) return
             setSaveError(t.exam.saveFailed)
             dirtyRef.current = false
             return
@@ -114,7 +113,7 @@ export function useSessionSaver(options?: UseSessionSaverOptions) {
         }
       } finally {
         savingRef.current = false
-        if (dirtyRef.current && latestRef.current && mountedRef.current) {
+        if (dirtyRef.current && latestRef.current) {
           void drainRef.current()
         } else {
           const resolvers = idleResolversRef.current.splice(0)

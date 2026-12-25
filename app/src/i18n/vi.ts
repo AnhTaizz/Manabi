@@ -654,6 +654,8 @@ export const t = {
     searchQuestions: 'Tìm câu hỏi…',
     history: 'Lịch sử làm bài',
     noHistory: 'Chưa có lượt làm bài nào.',
+    showAllHistory: (n: number) => `Xem tất cả ${n} lượt`,
+    correctOptionEmpty: 'Đáp án đúng đang trỏ vào phương án để trống. Hãy điền phương án đó hoặc chọn lại đáp án.',
     resumeSession: (mode: string, answered: number, total: number) =>
       `Đang làm dở (${mode}): ${answered}/${total} câu`,
     resumeAction: 'Làm tiếp',
@@ -718,7 +720,9 @@ export const t = {
     startRetryAnyway: 'Bắt đầu làm lại câu sai',
     selectChapterError: 'Hãy chọn một chương cụ thể trước khi bắt đầu.',
     autoSubmitFailed: 'Hết giờ nhưng chưa nộp được bài do lỗi lưu trữ. Hãy thử nộp lại.',
+    submitFailed: 'Chưa nộp được bài do lỗi lưu trữ. Bài làm vẫn còn nguyên, hãy thử nộp lại.',
     retrySubmit: 'Thử nộp lại',
+    startFailed: 'Chưa tạo được phiên mới do lỗi lưu trữ. Hãy thử lại.',
     ungradableExcluded: (n: number) =>
       `Đã bỏ qua ${n} câu chưa có đáp án trong phạm vi này.`,
     pickedRight: '✓ (Bạn đã chọn đúng)',

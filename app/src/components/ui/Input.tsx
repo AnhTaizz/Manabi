@@ -16,6 +16,39 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
   return <input className={clsx(FIELD, className)} {...rest} />
 }
 
+/**
+ * A whole-number field that leaves the text alone while it is being typed.
+ * `emptyValue` applies while the field is blank and shows once focus leaves.
+ */
+export function NumberInput({
+  value,
+  onValueChange,
+  emptyValue,
+  min = 0,
+  ...rest
+}: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'onBlur' | 'type' | 'min'> & {
+  value: number
+  onValueChange: (value: number) => void
+  emptyValue: number
+  min?: number
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <Input
+      {...rest}
+      type="number"
+      min={min}
+      value={draft ?? value}
+      onChange={(e) => {
+        const text = e.target.value
+        setDraft(text)
+        onValueChange(text === '' ? emptyValue : Math.max(min, Math.trunc(Number(text)) || 0))
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}
+
 const UNDERLINE =
   'peer w-full border-b-[3px] border-[var(--oq-line)] bg-transparent pb-2 pt-3 ' +
   'text-base text-[var(--oq-text)] outline-none transition-colors ' +
