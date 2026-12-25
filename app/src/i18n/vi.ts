@@ -463,7 +463,7 @@ export const t = {
         : `Đã ôn ${cards(cardsDone)}, ${missed} thẻ quên sẽ quay lại vào ngày mai.`,
     left: (n: number) => `Còn ${cards(n)} đến hạn.`,
     more: (n: number) => `Ôn tiếp ${cards(n)}`,
-    toHome: 'Về trang Học',
+    toHome: 'Về trang chủ',
     size: 'Số thẻ mỗi buổi ôn',
     sizeHint: 'Ôn xong một buổi vẫn có thể ôn tiếp phần còn lại',
   },

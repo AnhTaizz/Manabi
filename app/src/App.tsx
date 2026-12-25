@@ -14,6 +14,7 @@ import Test from './routes/modes/Test'
 import Match from './routes/modes/Match'
 import Gravity from './routes/modes/Gravity'
 import Stats from './routes/Stats'
+import Review from './routes/Review'
 import SettingsPage from './routes/Settings'
 import NotFound from './routes/NotFound'
 import ImportBank from './routes/ImportBank'
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="home" element={<Navigate to="/" replace />} />
         <Route path="library" element={<Library />} />
         <Route path="stats" element={<Stats />} />
+        <Route path="review" element={<Review />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="create" element={<EditSet />} />
         <Route path="shared" element={<SharedSet />} />

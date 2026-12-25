@@ -16,6 +16,7 @@ import {
   type FolderStatus,
 } from '../lib/folderBackup'
 import { t } from '../i18n/vi'
+import { DEFAULT_REVIEW_SIZE, REVIEW_SIZES } from '../lib/types'
 import {
   formatBytes,
   getStorageStatus,
@@ -148,6 +149,20 @@ export default function SettingsPage() {
                 { value: 'term', label: t.common.term },
                 { value: 'definition', label: t.common.definition },
               ]}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+            <span className="min-w-0 flex-1 basis-56">
+              <span className="block text-sm font-semibold">{t.review.size}</span>
+              <span className="block text-[13px] text-[var(--oq-text-soft)]">
+                {t.review.sizeHint}
+              </span>
+            </span>
+            <Segmented
+              value={String(settings.reviewSize ?? DEFAULT_REVIEW_SIZE)}
+              label={t.review.size}
+              onChange={(value) => void update({ reviewSize: Number(value) })}
+              options={REVIEW_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
             />
           </div>
           <Toggle
