@@ -1,6 +1,6 @@
 # Trạng thái Manabi
 
-**Campaign 01 (MNB-003 + MNB-004: Question Bank & Exam Engine) — đã kiểm tra độc lập lần cuối (Campaign 01.1) trên nhánh `feat/mnb-003-004-question-bank-exam`, trạng thái `READY_FOR_OWNER_REVIEW`.** Chưa push, chưa tạo PR, chưa merge, chưa deploy. MNB-002.1 đã merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**Campaign 01 (MNB-003 + MNB-004: Question Bank & Exam Engine) — đã kiểm tra độc lập lần cuối (Campaign 01.1) trên nhánh `feat/mnb-003-004-question-bank-exam`, trạng thái `READY_FOR_OWNER_REVIEW`.** Đã mở PR #2, chờ chủ dự án duyệt merge; chưa deploy. MNB-002.1 đã merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Campaign 01.1: kiểm tra độc lập lần cuối, ngày 2026-12-25
 
