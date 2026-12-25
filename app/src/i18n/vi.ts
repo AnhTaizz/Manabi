@@ -442,6 +442,32 @@ export const t = {
     bestGravity: (value: string) => `Gravity ${value} điểm`,
   },
 
+  review: {
+    title: 'Ôn hôm nay',
+    dueToday: (n: number) => `${cards(n)} đến hạn ôn`,
+    fromSets: (n: number) => `Từ ${sets(n)}`,
+    start: (n: number) => `Ôn ${cards(n)}`,
+    nothingToday: 'Hôm nay không có thẻ nào cần ôn',
+    nothingTodayBody: 'Thẻ đã học sẽ tự quay lại đây vào ngày nên ôn.',
+    tomorrow: (n: number) => `Ngày mai có ${cards(n)}`,
+    again: 'Hỏi lại',
+    position: (at: number, total: number) => `Câu ${at}/${total}`,
+    howToAsk: 'Cách ôn',
+    byWriting: 'Tự viết',
+    byFlipping: 'Lật thẻ',
+    showAnswer: 'Xem đáp án',
+    doneTitle: 'Xong buổi ôn',
+    doneBody: (cardsDone: number, missed: number) =>
+      missed === 0
+        ? `Bạn nhớ cả ${cards(cardsDone)}.`
+        : `Đã ôn ${cards(cardsDone)}, ${missed} thẻ quên sẽ quay lại vào ngày mai.`,
+    left: (n: number) => `Còn ${cards(n)} đến hạn.`,
+    more: (n: number) => `Ôn tiếp ${cards(n)}`,
+    toHome: 'Về trang chủ',
+    size: 'Số thẻ mỗi buổi ôn',
+    sizeHint: 'Ôn xong một buổi vẫn có thể ôn tiếp phần còn lại',
+  },
+
   settings: {
     title: 'Cài đặt',
     appearance: 'Giao diện',
@@ -683,6 +709,8 @@ export const t = {
     correctOf: (n: number, total: number) => `Đúng ${n}/${total} câu`,
     doneCount: (n: number) => `Đã làm ${n}`,
     flaggedCount: (n: number) => `Đánh dấu ${n}`,
+    dueRule: 'Câu trả lời đúng quay lại thưa dần, câu sai quay lại vào ngày hôm sau.',
+    reviewDue: (n: number) => `Ôn ${n} câu đến hạn`,
     reviewWrong: (n: number) => `Ôn ${n} câu sai`,
     reviewRule: (streak: number) => `Câu từng sai sẽ rời danh sách khi bạn trả lời đúng ${streak} lần liên tiếp.`,
     byChapter: 'Theo chương',
@@ -738,6 +766,7 @@ export const t = {
     status: 'Trạng thái câu hỏi',
     statusAll: 'Mọi câu',
     statusUnseen: 'Câu chưa làm',
+    statusDue: 'Đến hạn ôn',
     statusReview: 'Câu sai cần ôn',
     statusFlagged: 'Câu đánh dấu',
     matching: (n: number, ungradable: number) =>

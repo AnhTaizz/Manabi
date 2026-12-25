@@ -19,6 +19,8 @@ Cần Node.js 24 kèm npm (nên dùng 24.15 trở lên). Lần đầu cần Inte
 3. Đặt tên bộ thẻ, chọn **Lưu bộ thẻ**.
 4. Chọn **Thẻ ghi nhớ**. Phím cách lật thẻ, A là chưa nhớ, D là đã nhớ.
 
+Từ ngày hôm sau, trang chủ có mục **Ôn hôm nay** cho các thẻ đã học và đến hạn. Thẻ nhớ được sẽ quay lại thưa dần, thẻ quên quay lại vào ngày mai.
+
 Danh sách từ ChatGPT hoặc Claude cũng dán được vào ô này. Nếu đó là bảng hoặc danh sách đánh số, chọn **Chuyển thành thẻ** để bỏ ký hiệu thừa.
 
 ## Ôn thi với Ngân hàng đề (MNB-003 / MNB-004)

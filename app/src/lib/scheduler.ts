@@ -1,3 +1,4 @@
+import { assumedReview, type Review } from './schedule'
 import type { Progress, SetId, Term, TermId } from './types'
 
 export const MASTERED_BOX = 4
@@ -37,6 +38,15 @@ export function applyAnswer(progress: Progress, correct: boolean, now = Date.now
     incorrect: progress.incorrect + (correct ? 0 : 1),
     lastSeen: now,
   }
+}
+
+/**
+ * When a card comes back for review. Progress saved before there were schedules
+ * is spread out by how well the card was known.
+ */
+export function reviewOf(progress: Progress | undefined): Review | undefined {
+  if (!progress) return undefined
+  return progress.review ?? assumedReview(progress.lastSeen, progress.box - 1)
 }
 
 export type QuestionKind = 'choice' | 'written'

@@ -2,10 +2,13 @@ import { t } from '../i18n/vi'
 import { db } from './db'
 import { newId } from './id'
 import { withReading } from './reading'
+import { parseReview } from './schedule'
 import { clearTabData } from './draft'
 import { clearPlaces } from './place'
 import {
+  DEFAULT_REVIEW_SIZE,
   DEFAULT_SETTINGS,
+  REVIEW_SIZES,
   type Folder,
   type ModeStats,
   type Progress,
@@ -201,8 +204,11 @@ function normalizeFolder(raw: Row): Folder | null {
 
 function normalizeProgress(raw: Row): Progress | null {
   if (!isId(raw.setId) || !isId(raw.termId)) return null
+  const { review: rawReview, ...rest } = raw
+  const review = parseReview(rawReview)
   return {
-    ...(raw as unknown as Progress),
+    ...(rest as unknown as Progress),
+    ...(review ? { review } : {}),
     box: num(raw.box),
     status: raw.status === 'mastered' || raw.status === 'learning' ? raw.status : 'new',
     seen: num(raw.seen),
@@ -322,12 +328,14 @@ function normalizeSession(raw: Row): ExamSession | null {
 
 function normalizeQuestionProgress(raw: Row): QuestionProgress | null {
   if (!isId(raw.bankId) || !isId(raw.questionId)) return null
-  const { correctStreak, ...rest } = raw
+  const { correctStreak, review: rawReview, ...rest } = raw
+  const review = parseReview(rawReview)
   return {
     ...(rest as unknown as QuestionProgress),
     ...(typeof correctStreak === 'number' && correctStreak >= 0
       ? { correctStreak: Math.trunc(correctStreak) }
       : {}),
+    ...(review ? { review } : {}),
     attempts: num(raw.attempts),
     correctCount: num(raw.correctCount),
     incorrectCount: num(raw.incorrectCount),
@@ -340,12 +348,18 @@ function normalizeQuestionProgress(raw: Row): QuestionProgress | null {
 /** Keeps the preferences whose values make sense, one by one. */
 function normalizeSettings(raw: unknown): Partial<BackupSettings> {
   if (!isRow(raw)) return {}
-  const defaults = preferences({ kanjiOnly: false }) as unknown as Row
+  const defaults = preferences({
+    kanjiOnly: false,
+    reviewSize: DEFAULT_REVIEW_SIZE,
+    reviewBy: 'written',
+  }) as unknown as Row
   const kept = Object.entries(raw).filter(
     ([key, value]) =>
       typeof value === typeof defaults[key] &&
       (key !== 'theme' || ['light', 'dark', 'system'].includes(value as string)) &&
-      (key !== 'promptSide' || ['term', 'definition'].includes(value as string)),
+      (key !== 'promptSide' || ['term', 'definition'].includes(value as string)) &&
+      (key !== 'reviewSize' || REVIEW_SIZES.includes(value as number)) &&
+      (key !== 'reviewBy' || ['written', 'flip'].includes(value as string)),
   )
   return Object.fromEntries(kept) as Partial<BackupSettings>
 }

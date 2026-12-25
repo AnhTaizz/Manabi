@@ -84,12 +84,12 @@ export default function Spell() {
     if (verdict === 'correct') {
       setPhase('correct')
       setCorrectCount((n) => n + 1)
-      await recordAnswer(id, current.id, true)
+      await recordAnswer(id, current.id, true, 'play')
       setTimeout(advance, 850)
     } else {
       setPhase('wrong')
       setMissed((m) => (m.some((t) => t.id === current.id) ? m : [...m, current]))
-      await recordAnswer(id, current.id, false)
+      await recordAnswer(id, current.id, false, 'play')
     }
   }, [advance, answer, current, id, phase, set, settings.kanjiOnly, spellSide, typed])
 

@@ -9,7 +9,7 @@ import { hasAnySets } from '../../store/sets'
 
 /** Chromeless routes: study modes and exam sessions take over the whole viewport. */
 const FULL_BLEED =
-  /(\/set\/[^/]+\/(flashcards|learn|write|spell|test|match|gravity)|\/bank\/[^/]+\/(practice|exam))/
+  /(^\/review\/?$|\/set\/[^/]+\/(flashcards|learn|write|spell|test|match|gravity)|\/bank\/[^/]+\/(practice|exam))/
 
 /**
  * Holds the outlet element captured at mount.

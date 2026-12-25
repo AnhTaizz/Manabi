@@ -41,6 +41,16 @@ describe('Settings', () => {
     })
   })
 
+  it('persists the chosen review session size', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: '50' }))
+    await waitFor(async () => {
+      expect((await getSettings()).reviewSize).toBe(50)
+    })
+  })
+
   it('imports a set from a backup file', async () => {
     const user = userEvent.setup()
     const set = await seedSet()

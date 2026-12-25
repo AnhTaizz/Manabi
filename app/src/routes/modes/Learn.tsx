@@ -20,8 +20,8 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, questionKindForBox, tallyMastery } from '../../lib/scheduler'
-import { answerSide, wrongChoices } from '../../lib/buildTest'
-import { answerOptions, grade, type Grade } from '../../lib/grade'
+import { askedOptions, wrongChoices } from '../../lib/buildTest'
+import { grade, type Grade } from '../../lib/grade'
 import { shuffle } from '../../lib/shuffle'
 import { speak } from '../../lib/tts'
 import type { Progress, Term, TermId } from '../../lib/types'
@@ -117,7 +117,7 @@ export default function Learn() {
       if (!question) return
       setAnswered({ grade: result, pickedId })
       lastTermId.current = question.term.id
-      await recordAnswer(id, question.term.id, result !== 'incorrect')
+      await recordAnswer(id, question.term.id, result !== 'incorrect', pickedId ? 'recognition' : 'recall')
     },
     [id, question],
   )
@@ -311,7 +311,7 @@ export default function Learn() {
                             typed,
                             expected,
                             settings.typoTolerance,
-                            answerOptions(set, question.term, answerSide(promptSide)),
+                            askedOptions(set, question.term, promptSide),
                           ),
                         )
                       }

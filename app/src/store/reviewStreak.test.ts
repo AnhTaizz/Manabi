@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import { db } from '../lib/db'
+import { dayOf } from '../lib/schedule'
 import { exportLibrary, importBackup, wipeLibrary } from '../lib/backup'
 import { matchQuestions, selectExamQuestions } from '../lib/examEngine'
 import { listBankProgress, listBankQuestions, saveQuestionBankWithQuestions } from './questionBanks'
@@ -69,4 +70,34 @@ it('chuỗi đúng đi theo bản sao lưu; bản cũ không có chuỗi và gi�
     expect(row).toMatchObject({ attempts: 2, correctCount: 1, incorrectCount: 1, status: 'correct' })
     expect(await waiting()).toBe(0)
   }
+})
+
+it('nộp bài ghi lịch ôn, bộ lọc "đến hạn" và bản sao lưu dùng đúng lịch đó', async () => {
+  const due = async () =>
+    matchQuestions(await listBankQuestions('b'), await listBankProgress('b'), { scope: 'all', status: 'due' }).gradable.length
+  await answer(['a'])
+  const row = (await listBankProgress('b')).get('q1')!
+  const today = dayOf(Date.now())
+  // Handed in twice, scheduled once.
+  expect(row.review).toMatchObject({ step: 0, last: today, due: today + 1 })
+  expect(await due()).toBe(0)
+
+  await db.questionProgress.put({ ...row, review: { step: 0, last: today - 1, due: today } })
+  expect(await due()).toBe(1)
+  await answer(['a'])
+  expect((await listBankProgress('b')).get('q1')?.review).toMatchObject({ step: 1, due: today + 3 })
+  expect(await due()).toBe(0)
+
+  const backup = await exportLibrary()
+  const saved = (await listBankProgress('b')).get('q1')
+  await wipeLibrary()
+  expect((await importBackup(JSON.stringify(backup))).ok).toBe(true)
+  expect((await listBankProgress('b')).get('q1')).toEqual(saved)
+
+  await wipeLibrary()
+  const broken = { ...backup, questionProgress: backup.questionProgress!.map((p) => ({ ...p, review: { step: 'x' } })) }
+  expect((await importBackup(JSON.stringify(broken))).ok).toBe(true)
+  const kept = (await listBankProgress('b')).get('q1')!
+  expect('review' in kept).toBe(false)
+  expect(kept.correctCount).toBe(2)
 })

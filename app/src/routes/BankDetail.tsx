@@ -29,7 +29,7 @@ import {
 } from '../store/questionBanks'
 import { getActiveSessionForBank } from '../store/examSessions'
 import { chapterStats, reviewQuestionIds, summarizeQuestions } from '../lib/bankStats'
-import { countAnswered, formatScore10, percentCorrect } from '../lib/examEngine'
+import { countAnswered, formatScore10, matchQuestions, percentCorrect } from '../lib/examEngine'
 import { REVIEW_STREAK } from '../lib/review'
 import { download, slugify } from '../lib/exportSet'
 import { formatRelative } from '../lib/format'
@@ -130,6 +130,7 @@ export default function BankDetail() {
       flagged: questions.filter((q) => rows.get(q.id)?.flagged).length,
       percent: percentCorrect(correct, summary.total),
       reviewIds: reviewQuestionIds(questions, rows),
+      dueIds: matchQuestions(questions, rows, { scope: 'all', status: 'due' }).gradable.map((q) => q.id),
       chapters: chapterStats(questions, rows),
     }
   }, [questions, progress])
@@ -368,6 +369,16 @@ export default function BankDetail() {
             </span>
           </div>
           <ProgressBar className="mt-2" value={stats.percent} color="var(--color-mint)" />
+          {stats.dueIds.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="min-w-0 flex-1 basis-60 text-[13px] text-[var(--oq-text-soft)]">
+                {t.banks.dueRule}
+              </p>
+              <Button size="sm" onClick={() => practise(stats.dueIds)}>
+                {t.banks.reviewDue(stats.dueIds.length)}
+              </Button>
+            </div>
+          )}
           {stats.review > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p className="min-w-0 flex-1 basis-60 text-[13px] text-[var(--oq-text-soft)]">

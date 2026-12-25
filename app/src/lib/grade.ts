@@ -22,6 +22,8 @@ export interface GradeOptions {
   reading?: string
   /** An answer written in kanji has to be typed in kanji. */
   kanjiOnly?: boolean
+  /** Other answers that are just as right, see `askedOptions`. */
+  others?: { text: string; reading?: string }[]
 }
 
 /** What grading should know about one side of a card. */
@@ -145,15 +147,11 @@ function typoBudget(answer: string): number {
   return 3
 }
 
-/**
- * The single source of truth for "did they get it right?".
- * Every study mode calls this so grading never drifts between modes.
- */
-export function grade(
+function gradeOne(
   input: string,
   expected: string,
-  allowTypos = true,
-  options: GradeOptions = {},
+  allowTypos: boolean,
+  options: GradeOptions,
 ): Grade {
   const keepMarks = marksMatter(expected, options.lang)
   const typed = normalize(input, keepMarks)
@@ -174,6 +172,24 @@ export function grade(
     if (levenshtein(bare, candidate, budget) <= budget) return 'typo'
   }
   return 'incorrect'
+}
+
+/**
+ * The single source of truth for "did they get it right?".
+ * Every study mode calls this so grading never drifts between modes.
+ */
+export function grade(
+  input: string,
+  expected: string,
+  allowTypos = true,
+  options: GradeOptions = {},
+): Grade {
+  const own = gradeOne(input, expected, allowTypos, options)
+  if (own === 'correct' || !options.others?.length) return own
+  const grades = options.others.map(({ text, reading }) =>
+    gradeOne(input, text, allowTypos, { ...options, reading }),
+  )
+  return grades.includes('correct') ? 'correct' : grades.includes('typo') ? 'typo' : own
 }
 
 /** Character-level diff used by Spell to highlight where it went wrong. */

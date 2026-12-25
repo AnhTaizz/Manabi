@@ -184,3 +184,26 @@ describe('v2 question bank backup compatibility', () => {
     expect(await db.questions.where('bankId').equals('bank-1').count()).toBe(1)
   })
 })
+
+describe('review schedules in a backup', () => {
+  const row = { setId: 's1', termId: 't1', box: 2, status: 'learning', seen: 2, correct: 2, incorrect: 0, lastSeen: 5 }
+  const review = { step: 1, due: 20500, last: 20497, log: [[20497, 1]] }
+
+  it('survives a round trip', async () => {
+    await db.sets.put(set('s1', 'Biology'))
+    await db.progress.put({ ...row, review } as never)
+    const json = JSON.stringify(await exportLibrary())
+    await wipeLibrary()
+    await importBackup(json)
+    expect(await db.progress.get(['s1', 't1'])).toEqual({ ...row, review })
+  })
+
+  it('drops a broken schedule and keeps the progress', async () => {
+    await db.sets.put(set('s1', 'Biology'))
+    await db.progress.put({ ...row, review: { step: 99, due: 'soon' } } as never)
+    const json = JSON.stringify(await exportLibrary())
+    await wipeLibrary()
+    await importBackup(json)
+    expect(await db.progress.get(['s1', 't1'])).toEqual(row)
+  })
+})

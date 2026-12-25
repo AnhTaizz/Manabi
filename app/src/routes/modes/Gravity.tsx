@@ -12,8 +12,8 @@ import { useStudySet } from '../../hooks/useStudySet'
 import { useAsync } from '../../hooks/useAsync'
 import { loadModeStats, recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
-import { answerSide } from '../../lib/buildTest'
-import { answerOptions, grade } from '../../lib/grade'
+import { askedOptions } from '../../lib/buildTest'
+import { grade } from '../../lib/grade'
 import { formatNumber } from '../../lib/format'
 import { shuffle } from '../../lib/shuffle'
 import {
@@ -107,7 +107,7 @@ export default function Gravity() {
     async (term: Term) => {
       setFlash('miss')
       setLastMissed(term)
-      await recordAnswer(id, term.id, false)
+      await recordAnswer(id, term.id, false, 'play')
       const remaining = lives - 1
       setLives(remaining)
       setTimeout(() => setFlash(null), 400)
@@ -144,7 +144,7 @@ export default function Gravity() {
 
   const submit = useCallback(async () => {
     if (!falling || !set || phase !== 'playing') return
-    const options = answerOptions(set, falling.term, answerSide(promptSide))
+    const options = askedOptions(set, falling.term, promptSide)
     const expected = promptSide === 'term' ? falling.term.definition : falling.term.term
     if (grade(typed, expected, settings.typoTolerance, options) === 'incorrect') return
 
@@ -155,7 +155,7 @@ export default function Gravity() {
     setLevel(levelFor(nextAnswered))
     setFlash('hit')
     setTimeout(() => setFlash(null), 300)
-    await recordAnswer(id, falling.term.id, true)
+    await recordAnswer(id, falling.term.id, true, 'play')
     spawn(queue)
   }, [
     answeredCount,

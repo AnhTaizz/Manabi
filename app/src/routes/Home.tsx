@@ -6,16 +6,21 @@ import { ProgressBar } from '../components/ui/Progress'
 import { useAsync } from '../hooks/useAsync'
 import { t } from '../i18n/vi'
 import { formatRelative } from '../lib/format'
+import { DEFAULT_REVIEW_SIZE } from '../lib/types'
 import { byRecency, listActivity, type SetActivity } from '../store/activity'
 import { listQuestionBanks } from '../store/questionBanks'
+import { loadReviewPlan } from '../store/review'
+import { useSettings } from '../store/useSettings'
 
 const OTHERS_SHOWN = 6
 
 /** The set to pick up again, with studying one tap away. */
-function UpNext({ activity }: { activity: SetActivity }) {
+function UpNext({ activity, className = '' }: { activity: SetActivity; className?: string }) {
   const { set, mastered, learning, known, total, lastStudied } = activity
   return (
-    <section className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:p-7">
+    <section
+      className={`rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:p-7 ${className}`}
+    >
       <h1 className="text-sm font-semibold text-[var(--oq-text-soft)]">
         {lastStudied > 0 ? t.home.lastStudied : t.home.readyToStudy}
       </h1>
@@ -47,10 +52,12 @@ function UpNext({ activity }: { activity: SetActivity }) {
 }
 
 export default function Home() {
+  const { settings } = useSettings()
   const { value: activity, loading } = useAsync(listActivity, [])
   const { value: banks = [], loading: banksLoading } = useAsync(listQuestionBanks, [])
+  const { value: review, loading: reviewLoading } = useAsync(loadReviewPlan, [])
 
-  if (loading || banksLoading || !activity) return <Page />
+  if (loading || banksLoading || reviewLoading || !activity || !review) return <Page />
 
   if (activity.length === 0 && banks.length === 0) {
     return (
@@ -81,10 +88,32 @@ export default function Home() {
   const ranked = [...activity].sort(byRecency)
   const upNext = ranked.find((a) => a.lastStudied > 0) ?? ranked[0]
   const others = ranked.filter((a) => a !== upNext)
+  const size = settings.reviewSize ?? DEFAULT_REVIEW_SIZE
+  const dueCount = review.due.length
+  const dueSets = new Set(review.due.map((c) => c.set.id)).size
 
   return (
     <Page>
-      {upNext && <UpNext activity={upNext} />}
+      {dueCount > 0 ? (
+        <section
+          aria-label={t.review.title}
+          className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:p-7"
+        >
+          <h2 className="text-sm font-semibold text-[var(--oq-text-soft)]">{t.review.title}</h2>
+          <p className="mt-1 text-2xl font-bold leading-snug">{t.review.dueToday(dueCount)}</p>
+          <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{t.review.fromSets(dueSets)}</p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <ButtonLink to="/review" className="max-sm:flex-1">
+              {t.review.start(Math.min(dueCount, size))}
+            </ButtonLink>
+          </div>
+        </section>
+      ) : review.tomorrow > 0 ? (
+        <p className="mb-4 text-sm text-[var(--oq-text-soft)]">
+          {`${t.review.nothingToday}. ${t.review.tomorrow(review.tomorrow)}.`}
+        </p>
+      ) : null}
+      {upNext && <UpNext activity={upNext} className={dueCount > 0 ? 'mt-6' : ''} />}
       {banks.length > 0 && (
         <section className={upNext ? 'mt-8' : ''}>
           <div className="mb-3 flex items-center justify-between gap-2">

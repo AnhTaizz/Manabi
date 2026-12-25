@@ -8,7 +8,7 @@ import { IconClose, IconFullscreen, IconSettings } from '../ui/Icon'
 import { ProgressBar } from '../ui/Progress'
 
 interface ModeChromeProps {
-  setId: string
+  setId?: string
   title: string
   subtitle?: string
   progress?: { value: number; max: number }
@@ -35,7 +35,7 @@ export function ModeChrome({
   onExit,
   children,
 }: ModeChromeProps) {
-  const exit = useExitStudy(setId)
+  const exit = useExitStudy(setId ?? '')
   const leave = () => {
     // Also when it only asks first: a second click would answer the question.
     ignoreRepeatClick()

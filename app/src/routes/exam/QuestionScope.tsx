@@ -57,6 +57,7 @@ export function useQuestionScope(
             >
               <option value="all">{t.exam.statusAll}</option>
               <option value="unseen">{t.exam.statusUnseen}</option>
+              <option value="due">{t.exam.statusDue}</option>
               <option value="review">{t.exam.statusReview}</option>
               <option value="flagged">{t.exam.statusFlagged}</option>
             </Select>
