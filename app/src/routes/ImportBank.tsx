@@ -142,7 +142,7 @@ export default function ImportBank() {
         setConflict(err.bank)
         setConflictAction('new')
       } else {
-        setSaveError(err instanceof Error ? err.message : 'Không thể lưu ngân hàng đề.')
+        setSaveError(err instanceof Error ? err.message : t.importBank.saveFailed)
       }
     } finally {
       setSaving(false)
@@ -157,13 +157,13 @@ export default function ImportBank() {
     <Page width="max-w-4xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Nhập ngân hàng đề</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">{t.banks.importBank}</h1>
           <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
-            Hỗ trợ JSON (Manabi v1 và exam.json cũ), CSV và TSV. Dữ liệu chỉ lưu trên thiết bị này.
+            {t.importBank.intro}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => navigate('/library')}>
-          Quay lại Thư viện
+          {t.importBank.backToLibrary}
         </Button>
       </div>
 
@@ -191,7 +191,7 @@ export default function ImportBank() {
               ref={fileRef}
               type="file"
               accept=".json,.csv,.tsv,application/json,text/csv,text/tab-separated-values"
-              aria-label="Chọn tệp ngân hàng đề"
+              aria-label={t.importBank.fileField}
               onChange={(e) => {
                 void loadFile(e.target.files?.[0])
                 // Otherwise choosing the same, just corrected file again fires no event.
@@ -200,11 +200,11 @@ export default function ImportBank() {
               className="sr-only"
             />
             <p className="text-sm font-semibold">
-              {fileName ? `Đã chọn tệp: ${fileName}` : 'Kéo thả tệp JSON / CSV / TSV vào đây'}
+              {fileName ? t.importBank.fileChosen(fileName) : t.importBank.dropHint}
             </p>
             <div className="mt-3 flex justify-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
-                Chọn tệp từ máy
+                {t.importBank.chooseFile}
               </Button>
               {(rawText || encodingError) && (
                 <Button
@@ -224,20 +224,20 @@ export default function ImportBank() {
                     if (fileRef.current) fileRef.current.value = ''
                   }}
                 >
-                  Xóa nội dung
+                  {t.importBank.clear}
                 </Button>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm font-semibold">Định dạng dữ liệu</span>
+            <span className="text-sm font-semibold">{t.importBank.formatLabel}</span>
             <Segmented
               value={format}
               onChange={setFormat}
-              label="Định dạng dữ liệu"
+              label={t.importBank.formatLabel}
               options={[
-                { value: 'auto', label: 'Tự nhận diện' },
+                { value: 'auto', label: t.importBank.formatAuto },
                 { value: 'json', label: 'JSON' },
                 { value: 'csv', label: 'CSV' },
                 { value: 'tsv', label: 'TSV' },
@@ -247,16 +247,16 @@ export default function ImportBank() {
 
           <div>
             <label htmlFor="bank-raw-input" className="mb-1.5 block text-sm font-semibold">
-              Hoặc dán trực tiếp nội dung JSON / CSV / TSV
+              {t.importBank.pasteLabel}
             </label>
             <Textarea
               id="bank-raw-input"
-              aria-label="Nội dung ngân hàng đề"
+              aria-label={t.importBank.pasteField}
               rows={10}
               className="short:h-28 font-mono"
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              placeholder='Dán JSON chuẩn Manabi (hoặc exam.json), CSV hoặc TSV có dòng tiêu đề...'
+              placeholder={t.importBank.pastePlaceholder}
             />
           </div>
 
@@ -278,15 +278,19 @@ export default function ImportBank() {
                     : 'bg-mint-soft text-mint-ink')
               }
             >
-              Định dạng: <code>{report.detectedFormat}</code> · Tổng {report.stats.total} câu · Hợp
-              lệ chấm điểm: {report.stats.valid} · Lỗi: {report.stats.errorCount} · Cảnh báo:{' '}
-              {report.stats.warningCount}
+              {t.importBank.detectedFormatLabel} <code>{report.detectedFormat}</code>
+              {t.importBank.quickStats(
+                report.stats.total,
+                report.stats.valid,
+                report.stats.errorCount,
+                report.stats.warningCount,
+              )}
             </div>
           )}
 
           <div className="flex justify-end gap-3">
             <Button onClick={goPreview} disabled={!rawText.trim()}>
-              Kiểm tra & Xem trước
+              {t.importBank.previewAction}
             </Button>
           </div>
         </div>
@@ -296,38 +300,38 @@ export default function ImportBank() {
             <div className="grid gap-4 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label htmlFor="bank-title" className="mb-1 block text-xs font-semibold text-[var(--oq-text-soft)]">
-                  Tên ngân hàng đề
+                  {t.banks.metaTitle}
                 </label>
                 <Input
                   id="bank-title"
-                  aria-label="Tên ngân hàng đề"
+                  aria-label={t.banks.metaTitle}
                   value={titleOverride}
                   onChange={(e) => setTitleOverride(e.target.value)}
-                  placeholder="Nhập tên ngân hàng đề"
+                  placeholder={t.importBank.titlePlaceholder}
                 />
               </div>
               <div>
                 <label htmlFor="bank-subject" className="mb-1 block text-xs font-semibold text-[var(--oq-text-soft)]">
-                  Môn học (không bắt buộc)
+                  {t.importBank.subjectOptional}
                 </label>
                 <Input
                   id="bank-subject"
-                  aria-label="Môn học"
+                  aria-label={t.banks.metaSubject}
                   value={subjectOverride}
                   onChange={(e) => setSubjectOverride(e.target.value)}
-                  placeholder="Ví dụ: Cơ sở dữ liệu"
+                  placeholder={t.importBank.subjectPlaceholder}
                 />
               </div>
               {folders.length > 0 && (
                 <div className="sm:col-span-3">
                   <label className="text-xs font-semibold text-[var(--oq-text-soft)]">
-                    Thư mục
+                    {t.set.folder}
                     <Select
                       value={folderId}
                       onChange={(e) => setFolderId(e.target.value)}
                       className="mt-1 !py-2"
                     >
-                      <option value="">Chưa xếp thư mục</option>
+                      <option value="">{t.importBank.noFolder}</option>
                       {folders.map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.name}
@@ -341,23 +345,23 @@ export default function ImportBank() {
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-3.5">
-                <p className="text-xs text-[var(--oq-text-soft)]">Tổng số câu</p>
+                <p className="text-xs text-[var(--oq-text-soft)]">{t.importBank.statTotal}</p>
                 <p className="mt-1 text-xl font-bold tabular-nums">{report.stats.total}</p>
               </div>
               <div className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-3.5">
-                <p className="text-xs text-[var(--oq-text-soft)]">Hợp lệ chấm điểm</p>
+                <p className="text-xs text-[var(--oq-text-soft)]">{t.importBank.statValid}</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-mint-ink">
                   {report.stats.valid}
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-3.5">
-                <p className="text-xs text-[var(--oq-text-soft)]">Lỗi chặn lưu</p>
+                <p className="text-xs text-[var(--oq-text-soft)]">{t.importBank.statErrors}</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-coral-ink">
                   {report.stats.errorCount}
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-3.5">
-                <p className="text-xs text-[var(--oq-text-soft)]">Cảnh báo</p>
+                <p className="text-xs text-[var(--oq-text-soft)]">{t.importBank.statWarnings}</p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-lemon-ink">
                   {report.stats.warningCount}
                 </p>
@@ -366,13 +370,13 @@ export default function ImportBank() {
 
             {report.errors.length > 0 && (
               <div role="alert" className="rounded-xl bg-coral-soft p-4 text-sm text-coral-ink">
-                <p className="font-bold">Cần sửa {report.errors.length} lỗi trước khi lưu:</p>
+                <p className="font-bold">{t.importBank.errorsHeading(report.errors.length)}</p>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
                   {report.errors.slice(0, 20).map((err, i) => (
                     <li key={i}>{err.message}</li>
                   ))}
                   {report.errors.length > 20 && (
-                    <li>… và {report.errors.length - 20} lỗi khác.</li>
+                    <li>{t.importBank.moreErrors(report.errors.length - 20)}</li>
                   )}
                 </ul>
               </div>
@@ -380,13 +384,13 @@ export default function ImportBank() {
 
             {report.warnings.length > 0 && (
               <div role="status" className="rounded-xl bg-lemon-soft p-4 text-sm text-lemon-ink">
-                <p className="font-bold">{report.warnings.length} cảnh báo (vẫn có thể lưu):</p>
+                <p className="font-bold">{t.importBank.warningsHeading(report.warnings.length)}</p>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
                   {report.warnings.slice(0, 10).map((w, i) => (
                     <li key={i}>{w.message}</li>
                   ))}
                   {report.warnings.length > 10 && (
-                    <li>… và {report.warnings.length - 10} cảnh báo khác.</li>
+                    <li>{t.importBank.moreWarnings(report.warnings.length - 10)}</li>
                   )}
                 </ul>
               </div>
@@ -395,8 +399,7 @@ export default function ImportBank() {
             {conflict && (
               <div className="rounded-xl border border-indigo-oq bg-indigo-soft p-4 text-sm">
                 <p className="font-bold">
-                  Đã có ngân hàng trùng tên hoặc ID: “{conflict.title}” ({conflict.questionCount}{' '}
-                  câu).
+                  {t.importBank.conflictHeading(conflict.title, conflict.questionCount)}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-4">
                   <label className="flex items-center gap-2 font-semibold">
@@ -406,7 +409,7 @@ export default function ImportBank() {
                       checked={conflictAction === 'new'}
                       onChange={() => setConflictAction('new')}
                     />
-                    Tạo thành ngân hàng mới (giữ bản cũ)
+                    {t.importBank.conflictKeepBoth}
                   </label>
                   <label className="flex items-center gap-2 font-semibold">
                     <input
@@ -415,7 +418,7 @@ export default function ImportBank() {
                       checked={conflictAction === 'overwrite'}
                       onChange={() => setConflictAction('overwrite')}
                     />
-                    Ghi đè ngân hàng hiện có
+                    {t.importBank.conflictOverwrite}
                   </label>
                 </div>
               </div>
@@ -431,9 +434,11 @@ export default function ImportBank() {
               <section>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-base font-bold">
-                    Xem trước câu hỏi ({pageStart + 1}–
-                    {Math.min(pageStart + PREVIEW_PAGE_SIZE, report.questions.length)} /{' '}
-                    {report.questions.length})
+                    {t.importBank.previewHeading(
+                      pageStart + 1,
+                      Math.min(pageStart + PREVIEW_PAGE_SIZE, report.questions.length),
+                      report.questions.length,
+                    )}
                   </h2>
                   {totalPages > 1 && (
                     <div className="flex items-center gap-2">
@@ -443,7 +448,7 @@ export default function ImportBank() {
                         disabled={previewPage === 0}
                         onClick={() => setPreviewPage((p) => p - 1)}
                       >
-                        Trang trước
+                        {t.banks.prevPage}
                       </Button>
                       <Button
                         variant="secondary"
@@ -451,7 +456,7 @@ export default function ImportBank() {
                         disabled={previewPage >= totalPages - 1}
                         onClick={() => setPreviewPage((p) => p + 1)}
                       >
-                        Trang sau
+                        {t.banks.nextPage}
                       </Button>
                     </div>
                   )}
@@ -464,16 +469,16 @@ export default function ImportBank() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--oq-text-soft)]">
                         <span className="font-bold">
-                          Câu {q.originalIndex} · <code>{q.id}</code> · {t.banks.questionType(q.type)}
+                          {t.banks.questionNumber(q.originalIndex)} · <code>{q.id}</code> · {t.banks.questionType(q.type)}
                         </span>
                         <span className="flex min-w-0 flex-wrap items-center gap-2">
                           {q.chapter && <span className="min-w-0 wrap-anywhere">{q.chapter}</span>}
                           {q.correctOptionIds.length === 0 && (
-                            <span className="font-semibold text-lemon-ink">Chưa có đáp án</span>
+                            <span className="font-semibold text-lemon-ink">{t.banks.ungradableBadge}</span>
                           )}
                           {q.lockOptionOrder && (
                             <span className="font-semibold text-indigo-ink">
-                              Khóa thứ tự phương án
+                              {t.banks.orderLockedBadge}
                             </span>
                           )}
                         </span>
@@ -504,25 +509,25 @@ export default function ImportBank() {
             <div className="sticky bottom-0 max-md:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[var(--oq-text-soft)]">
                 <span>
-                  Hợp lệ: <strong className="text-mint-ink">{report.stats.valid}</strong>/{report.stats.total}
+                  {t.importBank.footerValid} <strong className="text-mint-ink">{report.stats.valid}</strong>/{report.stats.total}
                 </span>
                 <span>
-                  Lỗi: <strong className={report.stats.errorCount > 0 ? 'text-coral-ink' : ''}>{report.stats.errorCount}</strong>
+                  {t.importBank.footerErrors} <strong className={report.stats.errorCount > 0 ? 'text-coral-ink' : ''}>{report.stats.errorCount}</strong>
                 </span>
                 <span>
-                  Cảnh báo: <strong className={report.stats.warningCount > 0 ? 'text-lemon-ink' : ''}>{report.stats.warningCount}</strong>
+                  {t.importBank.footerWarnings} <strong className={report.stats.warningCount > 0 ? 'text-lemon-ink' : ''}>{report.stats.warningCount}</strong>
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setStep('source')}>
-                  Quay lại sửa
+                  {t.importBank.backToEdit}
                 </Button>
                 <Button
                   size="sm"
                   onClick={() => void commit()}
                   disabled={saving || conflictChecking || report.errors.length > 0 || report.questions.length === 0}
                 >
-                  {saving ? 'Đang lưu…' : `Lưu ngân hàng (${report.questions.length} câu)`}
+                  {saving ? t.importBank.saving : t.importBank.saveBank(report.questions.length)}
                 </Button>
               </div>
             </div>
