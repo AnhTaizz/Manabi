@@ -318,8 +318,12 @@ function normalizeSession(raw: Row): ExamSession | null {
 
 function normalizeQuestionProgress(raw: Row): QuestionProgress | null {
   if (!isId(raw.bankId) || !isId(raw.questionId)) return null
+  const { correctStreak, ...rest } = raw
   return {
-    ...(raw as unknown as QuestionProgress),
+    ...(rest as unknown as QuestionProgress),
+    ...(typeof correctStreak === 'number' && correctStreak >= 0
+      ? { correctStreak: Math.trunc(correctStreak) }
+      : {}),
     attempts: num(raw.attempts),
     correctCount: num(raw.correctCount),
     incorrectCount: num(raw.incorrectCount),
