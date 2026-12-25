@@ -49,7 +49,7 @@ Kết quả trên commit mã `457965b`:
 
 **Môi trường:** Chrome trên máy này thỉnh thoảng sập hoặc treo khi chạy kiểm tra (gặp cả ở `350cb8e`), chưa rõ nguyên nhân.
 
-**Còn lại (Low):** đồng hồ thi dựa vào giờ của máy; F5 đúng khoảnh khắc bấm có thể mất đáp án đó (1 trong 38 lần thử ở `350cb8e`, 0 trong 38 lần ở bản cuối); nhiều chuỗi giao diện của Campaign 01 còn ghi cứng trong component thay vì `vi.ts`; các ô chọn (select) cỡ chữ 14 px vẫn làm iPhone tự phóng to; tỷ lệ đúng ở trang kết quả dùng dấu chấm (3.3%) còn điểm dùng dấu phẩy.
+**Còn lại (Low):** đồng hồ thi dựa vào giờ của máy; F5 đúng khoảnh khắc bấm có thể mất đáp án đó (1 trong 38 lần thử ở `350cb8e`, 0 trong 66 lần ở các bản đã sửa); nhiều chuỗi giao diện của Campaign 01 còn ghi cứng trong component thay vì `vi.ts`; các ô chọn (select) cỡ chữ 14 px vẫn làm iPhone tự phóng to; tỷ lệ đúng ở trang kết quả dùng dấu chấm (3.3%) còn điểm dùng dấu phẩy.
 
 **Quay lui về `main`:** `main` mở và ghi được database v2, thẻ từ vựng giữ nguyên. Tuy vậy `main` không thấy ngân hàng đề: tệp sao lưu xuất từ `main` không có ngân hàng, và "xóa toàn bộ" ở `main` không xóa ngân hàng. Hãy xuất bản sao lưu ở bản mới trước khi quay lui.
 
