@@ -1,6 +1,40 @@
 # Trạng thái Manabi
 
-**Campaign 01 (MNB-003 + MNB-004: Question Bank & Exam Engine) — đã kiểm tra độc lập lần cuối (Campaign 01.1) trên nhánh `feat/mnb-003-004-question-bank-exam`, trạng thái `READY_FOR_OWNER_REVIEW`.** Đã mở PR #2, chờ chủ dự án duyệt merge; chưa deploy. MNB-002.1 đã merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-005 (ôn câu sai, lọc kết hợp, thống kê theo chương và môn) đã xong trên nhánh `feat/mnb-005-review-stats`, chờ chủ dự án duyệt.** Chưa push, chưa merge, chưa deploy. Campaign 01 (MNB-003 và MNB-004) đã merge vào `main` (`03795cf`, PR #2). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## MNB-005, ngày 2026-12-25
+
+Yêu cầu đã duyệt ở [prompts/MNB-005.md](prompts/MNB-005.md).
+
+- **Danh sách cần ôn:** câu từng sai chỉ rời danh sách sau 2 lần đúng liên tiếp; sai lại thì đếm lại; bỏ trống không tính. Trang ngân hàng đề có nút "Ôn N câu sai".
+- **Lọc kết hợp:** luyện tập và thi thử chọn được phạm vi hoặc chương cùng với trạng thái (chưa làm, cần ôn, đánh dấu), hiện ngay số câu phù hợp.
+- **Thống kê:** theo chương ở trang ngân hàng đề, theo môn ở trang Thống kê. Dưới 5 câu trả lời thì ghi "chưa đủ dữ liệu" và không xếp hạng.
+- **Bài kiểm tra từ bộ thẻ:** nút "Làm lại N câu sai" (gồm cả câu bỏ trống); báo khi bài làm dở bị bỏ do bộ thẻ đã thay đổi.
+- **Việc nhỏ:** phần trăm dùng dấu phẩy; các ô chọn còn dưới 16 px trên điện thoại đã sửa; chuỗi của các màn hình luyện tập, thi thử, kết quả và ngân hàng đề đã chuyển vào `vi.ts`.
+- **Lỗi tìm thấy khi kiểm tra, đã sửa:** tên chương, tên môn hoặc tiêu đề dài không có dấu cách làm trang xem trước khi nhập và Thư viện rộng hơn màn hình 390 px. Ở trang xem trước, nút "Lưu ngân hàng" vì vậy không bấm được.
+
+**Dữ liệu:** thêm trường không bắt buộc `correctStreak` vào `questionProgress`, không tăng phiên bản database. Trên Chrome, dữ liệu và tệp sao lưu tạo bằng bản `main` mở và khôi phục được ở bản mới, và bản `main` vẫn mở được dữ liệu sau khi dùng bản mới.
+
+**File chính:** `lib/review.ts`, `lib/bankStats.ts`, `lib/examEngine.ts`, `lib/backup.ts`, `lib/buildTest.ts`, `lib/testSession.ts`, `lib/format.ts`, `store/examSessions.ts`, `routes/exam/` (`QuestionScope`, `Practice`, `MockExam`, `ExamResult`), `routes/` (`BankDetail`, `Stats`, `ImportBank`, `Library`, `Home`, `modes/Test`), `components/TopicProgress.tsx`, `components/ui/Input.tsx`, `i18n/vi.ts` (đều trong `app/src/`), cùng `app/e2e/exam.mjs` và các tệp test.
+
+Kết quả trên commit mã `42fcba6`:
+
+| Kiểm tra | Kết quả | Chi tiết |
+|---|---|---|
+| `npx oxlint --deny-warnings`, `npx tsc -b`, `npx vite build` | Đạt | 0 cảnh báo lint |
+| `npx vitest run --shard=1/2` và `2/2`, `--maxWorkers=2` | Đạt | 370/370 test, 49 tệp |
+| `node tools/browser.mjs` (journey, persistence, modes, flows, share, mobile) | Đạt | 6/6 nhóm, chạy lần lượt |
+| `node tools/sample-browser.mjs`, `node tools/verify.mjs --samples-only` | Đạt | |
+| `node app/e2e/exam.mjs` | Đạt | 7/7 kịch bản; kịch bản mới kiểm tra số thống kê, bộ lọc, quy tắc 2 lần đúng, tràn ngang và cỡ chữ ô nhập ở 390 px |
+| Dữ liệu và sao lưu cũ trên Chrome | Đạt | Nâng cấp, khôi phục, quay lui |
+
+**Chưa chạy:** iPhone và Android thật, trình đọc màn hình, phóng to 200%.
+
+**Môi trường:** một lượt chạy cả bộ với 4 tiến trình bị dừng giữa chừng khi máy còn khoảng 1 GB RAM; một lượt khác có test `Match` quá hạn 5 giây, chạy riêng đạt 7/7. Vì vậy bộ test được chia đôi, mỗi phần 2 tiến trình.
+
+**Còn lại (Low):** đồng hồ thi dựa vào giờ của máy; F5 đúng khoảnh khắc bấm có thể mất đáp án đó; trang nhập ngân hàng đề (`ImportBank.tsx`) còn chuỗi ghi cứng.
+
+**Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Nhập `samples/question-bank-v1.json`, thi thử và cố ý sai vài câu, về trang ngân hàng đề bấm "Ôn N câu sai" hai lượt liền, trả lời đúng hết: danh sách sẽ trống.
 
 ## Campaign 01.1: kiểm tra độc lập lần cuối, ngày 2026-12-25
 
@@ -49,7 +83,7 @@ Kết quả trên commit mã `457965b`:
 
 **Môi trường:** Chrome trên máy này thỉnh thoảng sập hoặc treo khi chạy kiểm tra (gặp cả ở `350cb8e`), chưa rõ nguyên nhân.
 
-**Còn lại (Low):** đồng hồ thi dựa vào giờ của máy; F5 đúng khoảnh khắc bấm có thể mất đáp án đó (1 trong 38 lần thử ở `350cb8e`, 0 trong 66 lần ở các bản đã sửa); nhiều chuỗi giao diện của Campaign 01 còn ghi cứng trong component thay vì `vi.ts`; các ô chọn (select) cỡ chữ 14 px vẫn làm iPhone tự phóng to; tỷ lệ đúng ở trang kết quả dùng dấu chấm (3.3%) còn điểm dùng dấu phẩy.
+**Còn lại (Low) lúc đó:** xem mục MNB-005 ở trên.
 
 **Quay lui về `main`:** `main` mở và ghi được database v2, thẻ từ vựng giữ nguyên. Tuy vậy `main` không thấy ngân hàng đề: tệp sao lưu xuất từ `main` không có ngân hàng, và "xóa toàn bộ" ở `main` không xóa ngân hàng. Hãy xuất bản sao lưu ở bản mới trước khi quay lui.
 
