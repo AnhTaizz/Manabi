@@ -6,6 +6,8 @@ export interface Term {
   id: TermId
   term: string
   definition: string
+  /** How the term is read: kana for Japanese, a transcription for English. */
+  reading?: string
   starred: boolean
   /** Optional data-URL image stored alongside the term. */
   image?: string
@@ -79,6 +81,8 @@ export interface Settings {
   typoTolerance: boolean
   /** After a miss in Write, copy the correct answer once before moving on. */
   retypeOnMiss: boolean
+  /** In Spell, kana alone does not count for a word written in kanji. */
+  kanjiOnly?: boolean
   /** Set once the user dismisses the "install this app" banner. */
   installBannerDismissed: boolean
   /** When a full library backup was last taken, 0 if never. */
@@ -97,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   starredOnlyDefault: false,
   typoTolerance: true,
   retypeOnMiss: true,
+  kanjiOnly: false,
   installBannerDismissed: false,
   lastBackupAt: 0,
   backupReminderDays: 7,

@@ -17,7 +17,8 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, tallyMastery } from '../../lib/scheduler'
-import { grade, type Grade } from '../../lib/grade'
+import { answerSide } from '../../lib/buildTest'
+import { answerOptions, grade, type Grade } from '../../lib/grade'
 import { speak } from '../../lib/tts'
 import type { Term } from '../../lib/types'
 
@@ -85,16 +86,17 @@ export default function Write() {
   }, [cursor, queue.length, reloadProgress])
 
   const submit = useCallback(async () => {
-    if (!current) return
+    if (!current || !set) return
+    const options = answerOptions(set, current, answerSide(promptSide))
     if (retype) {
       // Copy-the-answer step: only a real match moves on.
-      if (grade(typed, expected, false) === 'correct') void nextQuestion()
+      if (grade(typed, expected, false, options) === 'correct') void nextQuestion()
       return
     }
-    const verdict = grade(typed, expected, settings.typoTolerance)
+    const verdict = grade(typed, expected, settings.typoTolerance, options)
     setResult(verdict)
     await recordAnswer(id, current.id, verdict !== 'incorrect')
-  }, [current, expected, id, nextQuestion, retype, settings.typoTolerance, typed])
+  }, [current, expected, id, nextQuestion, promptSide, retype, set, settings.typoTolerance, typed])
 
   const onContinue = useCallback(() => {
     // A miss makes you type the right answer once before moving on.

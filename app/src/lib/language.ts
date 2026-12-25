@@ -7,7 +7,7 @@ export type GuessedLanguage = 'ja-JP' | 'vi-VN' | 'en-US'
 const KANA = /[\u3040-\u30ff]/
 const KANA_OR_KANJI = /[\u3040-\u30ff\u4e00-\u9fff]/
 /** Letters no other alphabet in the list uses. â, ê, ô, à and é are French too. */
-const VIETNAMESE = /[ăđơưĂĐƠƯ\u1ea0-\u1ef9]/
+export const VIETNAMESE = /[ăđơưĂĐƠƯ\u1ea0-\u1ef9]/
 
 /** Anything but plain letters: an accent rules English out. */
 const NOT_PLAIN = /[^a-z\p{P}\p{S}\p{Z}\p{N}\s]/iu

@@ -18,7 +18,8 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, questionKindForBox, tallyMastery } from '../../lib/scheduler'
-import { grade, type Grade } from '../../lib/grade'
+import { answerSide } from '../../lib/buildTest'
+import { answerOptions, grade, type Grade } from '../../lib/grade'
 import { sample, shuffle } from '../../lib/shuffle'
 import { speak } from '../../lib/tts'
 import type { Progress, Term, TermId } from '../../lib/types'
@@ -301,7 +302,14 @@ export default function Learn() {
                       lang={promptSide === 'term' ? set.defLang : set.termLang}
                       hint={t.common.pressEnter}
                       onSubmit={() =>
-                        void commit(grade(typed, expected, settings.typoTolerance))
+                        void commit(
+                          grade(
+                            typed,
+                            expected,
+                            settings.typoTolerance,
+                            answerOptions(set, question.term, answerSide(promptSide)),
+                          ),
+                        )
                       }
                       result={answered ? { grade: answered.grade, expected } : undefined}
                       onOverride={() => void override()}

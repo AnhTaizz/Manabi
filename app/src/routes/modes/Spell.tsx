@@ -15,7 +15,7 @@ import { useExitStudy } from '../../hooks/useExitStudy'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
-import { diffChars, grade } from '../../lib/grade'
+import { answerOptions, diffChars, grade } from '../../lib/grade'
 import { shuffle } from '../../lib/shuffle'
 import { speak, ttsSupported } from '../../lib/tts'
 import type { Term } from '../../lib/types'
@@ -62,7 +62,7 @@ export default function Spell() {
     inputRef.current?.focus()
   }, [answer, phase, say, settings.ttsEnabled])
 
-  const diff = useMemo(() => diffChars(typed, answer), [typed, answer])
+  const diff = useMemo(() => diffChars(typed, answer, lang), [typed, answer, lang])
 
   const advance = useCallback(() => {
     setTyped('')
@@ -71,8 +71,8 @@ export default function Spell() {
   }, [])
 
   const submit = useCallback(async () => {
-    if (!current || phase !== 'listening') return
-    const verdict = grade(typed, answer, false)
+    if (!current || !set || phase !== 'listening') return
+    const verdict = grade(typed, answer, false, answerOptions(set, current, spellSide))
     if (verdict === 'correct') {
       setPhase('correct')
       setCorrectCount((n) => n + 1)
@@ -83,7 +83,7 @@ export default function Spell() {
       setMissed((m) => (m.some((t) => t.id === current.id) ? m : [...m, current]))
       await recordAnswer(id, current.id, false)
     }
-  }, [advance, answer, current, id, phase, typed])
+  }, [advance, answer, current, id, phase, set, spellSide, typed])
 
   useKeyboard({ Enter: advance }, phase === 'wrong' && !optionsOpen)
 

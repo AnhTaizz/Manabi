@@ -26,7 +26,7 @@ import {
   type TestConfig,
   type TestQuestion,
 } from '../../lib/buildTest'
-import { grade } from '../../lib/grade'
+import { answerOptions, grade } from '../../lib/grade'
 import type { Term } from '../../lib/types'
 
 type Answers = Record<string, string>
@@ -154,7 +154,7 @@ export default function Test() {
   }
 
   const submit = useCallback(async () => {
-    if (!questions) return
+    if (!questions || !set) return
     setAsking(null)
     const perQuestion: Marked['perQuestion'] = new Map()
     let correct = 0
@@ -176,7 +176,10 @@ export default function Test() {
       let ok: boolean
       if (question.type === 'trueFalse') ok = given === String(question.isTrue)
       else if (question.type === 'choice') ok = given === question.term.id
-      else ok = grade(given, question.expected, settings.typoTolerance) !== 'incorrect'
+      else {
+        const options = answerOptions(set, question.term, answerSide(question.promptSide))
+        ok = grade(given, question.expected, settings.typoTolerance, options) !== 'incorrect'
+      }
 
       perQuestion.set(question.id, ok)
       if (ok) correct++
@@ -188,7 +191,7 @@ export default function Test() {
     await recordModeStats(id, 'test', { score })
     clearTest(id)
     setMarked({ correct, total, perQuestion })
-  }, [answers, id, matches, questions, settings.typoTolerance])
+  }, [answers, id, matches, questions, set, settings.typoTolerance])
 
   if (loading) return <ModeLoading />
   if (!set) return <NotFound />
