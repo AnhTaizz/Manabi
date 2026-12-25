@@ -169,6 +169,10 @@ describe('CLOSE-01: multi-tab cleared-answer merge', () => {
   })
 })
 
+// Both tests seed 500 rows into the in-memory IndexedDB, and one waits up to 5 s inside:
+// the default 5 s for a whole test leaves no room on a busy machine.
+const SEEDED_TEST_MS = 20_000
+
 describe('CLOSE-02: partial restore impact inspection, confirmation modal & atomic rollback', () => {
   async function seedClose02Scenario() {
     await saveQuestionBankWithQuestions({ id: 'bank-A', title: 'Ngân hàng A' }, makeQuestions('bank-A', 100))
@@ -269,7 +273,7 @@ describe('CLOSE-02: partial restore impact inspection, confirmation modal & atom
     expect(await listBankQuestions('bank-A')).toHaveLength(100)
     expect(await listBankQuestions('bank-B')).toHaveLength(200)
     expect((await db.sets.get('set-1'))?.terms).toHaveLength(4)
-  })
+  }, SEEDED_TEST_MS)
 
   it('Settings UI requires confirmation before partial restore overwrites Bank B & Set S1, keeping Bank A untouched', async () => {
     const user = userEvent.setup()
@@ -315,5 +319,5 @@ describe('CLOSE-02: partial restore impact inspection, confirmation modal & atom
     expect((await db.sets.get('set-1'))?.terms).toHaveLength(2)
     // Verify exportLibrary still works cleanly after partial restore
     expect((await exportLibrary()).questionBanks).toHaveLength(2)
-  })
+  }, SEEDED_TEST_MS)
 })

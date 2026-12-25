@@ -52,7 +52,7 @@ try {
     await page.locator('header').getByRole('button', { name: 'Nộp bài' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
     await page.waitForURL('**/result/*', { timeout: 10000 })
-    await page.getByText('2,5 / 10 điểm').waitFor()
+    await page.getByText('2,5 / 10 điểm', { exact: true }).waitFor()
     // Retry wrong questions -> should load exact 3 wrong questions
     await page.getByRole('button', { name: 'Làm lại 3 câu sai' }).click()
     await page.waitForURL('**/practice', { timeout: 10000 })
@@ -67,7 +67,7 @@ try {
     await page.getByText('Bạn còn 4 câu chưa trả lời').waitFor()
     await page.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
     await page.waitForURL('**/result/*', { timeout: 10000 })
-    await page.getByText('0 / 10 điểm').waitFor()
+    await page.getByText('0 / 10 điểm', { exact: true }).waitFor()
   })
 
   // 4. Import samples/question-bank-v1.json (KaTeX + multiple_choice + true_false + positional lock)
@@ -89,6 +89,49 @@ try {
     await page.getByRole('button', { name: /Lưu ngân hàng \(4 câu\)/ }).click()
     await page.waitForURL('**/bank/*', { timeout: 10000 })
     await page.getByText('4 câu').first().waitFor()
+  })
+
+  // 6. Fractions and matrices cannot wrap, so on a phone they must scroll inside their own line
+  await check('390px: long fraction and matrix never widen import preview, bank, exam or result', async () => {
+    const long = (n, k) => Array.from({ length: n }, (_, i) => `${k}_{${i + 1}}`)
+    const fraction = `$\\frac{${long(20, 'a').join('+')}}{b}$`
+    const matrix = `$\\begin{pmatrix}${long(14, 'x').join('&')}\\\\${long(14, 'y').join('&')}\\end{pmatrix}$`
+    // Enough questions for the save bar to float above the list instead of ending it
+    const questions = Array.from({ length: 12 }, (_, i) => [fraction, matrix][i % 2]).map((m, i) => ({
+      id: `w${i + 1}`, originalIndex: i + 1, type: 'single_choice', prompt: `Rút gọn ${m} rồi chọn.`,
+      options: [{ id: 'a', content: m }, { id: 'b', content: '$2$' }], correctOptionIds: ['b'], explanation: `Vì ${m}.`,
+    }))
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+    const p = await phone.newPage()
+    p.setDefaultTimeout(8000)
+    const fits = async (where) => {
+      await p.locator('.katex').first().waitFor()
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      if (over > 0) throw new Error(`${where} is ${over}px wider than the screen`)
+    }
+    await p.goto(`${BASE}/banks/import`, { waitUntil: 'networkidle' })
+    await p.getByLabel('Nội dung ngân hàng đề').fill(JSON.stringify({ format: 'manabi-question-bank', schemaVersion: 1, id: 'wide', title: 'Công thức dài', questions }))
+    await p.getByRole('button', { name: 'Kiểm tra & Xem trước' }).click()
+    await fits('Import preview')
+    const save = p.getByRole('button', { name: /Lưu ngân hàng \(12 câu\)/ })
+    const onTop = await save.evaluate((e) => {
+      const box = e.getBoundingClientRect()
+      return e.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })
+    if (!onTop) throw new Error('The save button is hidden behind the bottom navigation')
+    await save.click()
+    await p.waitForURL('**/bank/*')
+    await fits('Bank page')
+    await p.goto(p.url() + '/exam', { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Bắt đầu thi thử' }).click()
+    await fits('Exam')
+    const line = p.locator('button').filter({ hasText: /^A\./ }).locator('.katex').locator('xpath=ancestor::*[contains(@class,"flex-1")][1]')
+    if (!(await line.evaluate((e) => { e.scrollLeft = 9999; return e.scrollLeft > 0 }))) throw new Error('The hidden part of the formula cannot be reached')
+    await p.locator('header').getByRole('button', { name: 'Nộp bài' }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
+    await p.waitForURL('**/result/*')
+    await fits('Result')
+    await phone.close()
   })
 
   if (pageErrors.length > 0) throw new Error('Page errors: ' + pageErrors.join('; '))
