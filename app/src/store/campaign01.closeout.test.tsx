@@ -169,9 +169,9 @@ describe('CLOSE-01: multi-tab cleared-answer merge', () => {
   })
 })
 
-// Both tests seed 500 rows into the in-memory IndexedDB, and one waits up to 5 s inside:
-// the default 5 s for a whole test leaves no room on a busy machine.
-const SEEDED_TEST_MS = 20_000
+// Both tests seed 500 rows into the in-memory IndexedDB, and one waits up to 15 s inside,
+// which a busy machine may need.
+const SEEDED_TEST_MS = 40_000
 
 describe('CLOSE-02: partial restore impact inspection, confirmation modal & atomic rollback', () => {
   async function seedClose02Scenario() {
@@ -313,7 +313,7 @@ describe('CLOSE-02: partial restore impact inspection, confirmation modal & atom
       async () => {
         expect(await listBankQuestions('bank-B')).toHaveLength(50)
       },
-      { timeout: 5000 },
+      { timeout: 15_000 },
     )
     expect(await listBankQuestions('bank-A')).toHaveLength(100)
     expect((await db.sets.get('set-1'))?.terms).toHaveLength(2)

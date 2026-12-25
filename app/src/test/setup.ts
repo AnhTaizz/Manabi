@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
+import { configure } from '@testing-library/react'
 import { beforeEach } from 'vitest'
+
+// How long `findBy…` and `waitFor` look before giving up; they stop as soon as it is there.
+configure({ asyncUtilTimeout: 5000 })
 
 // Drafts, unfinished tests and places in a deck live here; like the database,
 // they must not carry over from one test to the next.

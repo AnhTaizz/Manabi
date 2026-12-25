@@ -43,5 +43,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Typing through a whole game takes up to 4 s here and more on a busy computer.
+    // Tests say what must happen, not how fast, so only a stuck one should run out.
+    testTimeout: 30_000,
   },
 })

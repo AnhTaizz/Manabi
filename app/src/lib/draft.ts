@@ -32,7 +32,7 @@ export interface ImportBox {
   text: string
   options: ImportOptions
   /** What the box held before it was tidied, until it is edited again. */
-  undo: { text: string; dropped: string[] } | null
+  undo: { text: string; dropped: string[]; romaji?: boolean } | null
 }
 
 const draftKey = (id: string | undefined) => `manabi-draft:${id ?? 'new'}`

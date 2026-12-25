@@ -1,6 +1,49 @@
 # Trạng thái Manabi
 
-**MNB-007 (ôn tập ngắt quãng) đã xong trên nhánh `feat/mnb-007-spaced-review`, chờ chủ dự án duyệt.** Chưa push, chưa merge. MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-008 (sửa các lỗi nhỏ còn lại) đã xong trên nhánh `feat/mnb-008-small-fixes`, chờ chủ dự án duyệt.** Chưa push. MNB-007 đã merge vào `main` (`68aca4c`, PR #5). MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## MNB-008, ngày 2026-12-25
+
+Yêu cầu đã duyệt ở [prompts/MNB-008.md](prompts/MNB-008.md).
+
+- **Nhập CSV:** nhận dấu phẩy, dấu chấm phẩy, ngoặc kép, ô nhiều dòng và dòng tiêu đề, gồm cả tệp CSV do Manabi xuất ra (dấu sao không được khôi phục).
+- **Khối mã:** chỉ lấy phần bên trong và liệt kê các dòng bị bỏ.
+- **Romaji:** được nhận làm cách đọc của từ tiếng Nhật. Có cả kana thì giữ kana và báo đã bỏ romaji. Gõ romaji không được tính là đúng.
+- **Soạn bộ thẻ lớn:** khi gõ chỉ vẽ lại thẻ đang sửa. Kéo thả, bản nháp và hoàn tác giữ như cũ.
+- **Dọn dẹp:** chuỗi của trang nhập ngân hàng đề đã chuyển vào `vi.ts`. Các test hay quá giờ được chờ lâu hơn.
+
+**Dữ liệu:** không đổi cấu trúc, không thêm thư viện, bộ thẻ đã lưu giữ nguyên.
+
+**Độ trễ khi gõ** (trung vị mỗi phím, bản build trên Chrome, laptop của dự án):
+
+| Số thẻ | Trước | Sau |
+|---|---|---|
+| 50 | 16 ms | 8 ms |
+| 200 | 36 ms | 11 ms |
+| 600 | 95 ms | 21 ms, phím chậm nhất 49 ms |
+
+**File chính:** `lib/parseImport.ts`, `lib/reading.ts`, `lib/draft.ts`, `components/ImportModal.tsx`, `routes/EditSet.tsx`, `routes/ImportBank.tsx`, `i18n/vi.ts`, `test/setup.ts` (đều trong `app/src/`), `app/vite.config.ts`, cùng `app/e2e/editor.mjs` và các tệp test.
+
+Kết quả trên commit mã `dfdd1a6`:
+
+| Kiểm tra | Kết quả | Chi tiết |
+|---|---|---|
+| `npx oxlint --deny-warnings`, `npx tsc -b`, `npx vite build` | Đạt | 0 cảnh báo lint |
+| `npx vitest run --shard=1/2` và `2/2`, `--maxWorkers=2` | Đạt | 500/500 test, 55 tệp |
+| `node tools/browser.mjs` (journey, persistence, modes, flows, share, mobile) | Đạt | 6/6 nhóm, chạy lần lượt |
+| `node tools/sample-browser.mjs`, `node tools/verify.mjs --samples-only` | Đạt | |
+| `node app/e2e/exam.mjs`, `language.mjs`, `review.mjs` | Đạt | 7/7, 6/6 và 9/9 kịch bản |
+| `node app/e2e/editor.mjs` (mới) | Đạt | 8/8 kịch bản, gồm `390` và `844×200` |
+
+**Test cũ đã đổi:** không đổi điều kiện kiểm tra nào, chỉ nới thời gian chờ. Giới hạn mỗi test từ 5 lên 30 giây, chờ phần tử từ 1 lên 5 giây, riêng test khôi phục sao lưu trong `campaign01.closeout.test.tsx` chờ tới 15 giây. Bốn tệp test chậm nhất chạy khi cả 12 nhân CPU đều bận: trước khi nới hỏng 5 test, sau khi nới đạt 30/30.
+
+**Đã gặp khi kiểm tra:** kịch bản romaji mới hỏng một lần do tìm nhầm dòng hướng dẫn đang ẩn, đã sửa kịch bản và chạy lại đạt. Một lượt chạy khi CPU đầy tải không nạp được cả bốn tệp test và chưa rõ nguyên nhân; hai lượt sau không gặp lại.
+
+**Chưa chạy:** iPhone và Android thật, trình đọc màn hình, phóng to 200%.
+
+**Còn lại:** dòng CSV có ô đầu trống thì nghĩa rơi vào ô thuật ngữ và được báo là thiếu một mặt, giống cách dán bảng trước đây. Đồng hồ thi thử vẫn dựa vào giờ máy (D-34).
+
+**Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Tạo bộ thẻ, mở "Nhập dữ liệu", dán nội dung một tệp CSV rồi bấm "Chuyển thành thẻ".
 
 ## MNB-007, ngày 2026-12-25
 
@@ -69,7 +112,7 @@ Kết quả trên commit mã `1bdde37`:
 
 **Chưa chạy:** iPhone và Android thật, bàn phím tiếng Nhật thật, giọng đọc thật (test dùng giọng giả lập), trình đọc màn hình, phóng to 200%.
 
-**Còn lại (Low):** cột romaji khi dán ba cột không được nhận là cách đọc; hai thẻ cùng thuật ngữ khác nghĩa thì gõ nghĩa của thẻ kia vẫn bị tính sai.
+**Còn lại (Low):** đã sửa cả hai. Hai thẻ cùng thuật ngữ khác nghĩa ở MNB-007, cột romaji ở MNB-008.
 
 **Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Tạo bộ thẻ, dán bảng ba cột (ví dụ 学校, がっこう, Trường học), vào Luyện viết, đổi "Trả lời bằng" sang Thuật ngữ rồi gõ がっこう.
 

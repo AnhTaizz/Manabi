@@ -14,8 +14,8 @@ Tài liệu này mô tả repo và đường đi dữ liệu. Chi tiết bên tr
 
 ## Đường đi dữ liệu
 
-1. Người dùng dán văn bản vào `components/ImportModal.tsx`, `lib/parseImport.ts` tách thành cặp thuật ngữ và định nghĩa. `tidyPaste` đổi bảng Markdown và danh sách đánh số sang dạng cột khi người dùng chọn.
-2. `routes/EditSet.tsx` giữ bản nháp (`lib/draft.ts`), `store/sets.ts` lưu cả bộ thẻ vào IndexedDB qua Dexie (`lib/db.ts`).
+1. Người dùng dán văn bản vào `components/ImportModal.tsx`, `lib/parseImport.ts` tách thành cặp thuật ngữ và định nghĩa. `tidyPaste` đổi bảng Markdown, danh sách đánh số, CSV và khối mã sang dạng cột khi người dùng chọn, kèm danh sách dòng bị bỏ.
+2. `routes/EditSet.tsx` giữ bản nháp (`lib/draft.ts`). Mỗi hàng tự theo dõi thẻ của nó nên khi gõ chỉ thẻ đó được vẽ lại; danh sách chỉ vẽ lại khi thêm, xóa hoặc đổi thứ tự. Khi lưu, `store/sets.ts` lưu cả bộ thẻ vào IndexedDB qua Dexie (`lib/db.ts`).
 3. Các chế độ học đọc bộ thẻ qua `hooks/useStudySet.ts`, nơi thẻ thiếu một mặt bị loại ra, rồi ghi tiến độ vào bảng `progress` theo khóa `[setId+termId]` và điểm cao vào `modeStats`.
 4. Chế độ Test gọi `lib/buildTest.ts` để sinh câu hỏi. Phương án sai lấy ngẫu nhiên từ các thẻ khác trong bộ.
 5. Câu trả lời viết được chấm bởi `lib/grade.ts`, dùng chung cho mọi chế độ.
@@ -48,4 +48,4 @@ Trạng thái tạm nằm ngoài database và không có trong tệp sao lưu:
 - Thẻ có hai mặt và một ô `reading` không bắt buộc (`Term`). Cách đọc thuộc về mặt tiếng Nhật, nếu không có thì thuộc thuật ngữ (`lib/reading.ts`).
 - Bộ dưới bốn thẻ không sinh được câu trắc nghiệm và chuyển sang dạng khác. Phương án trùng chữ, hoặc cũng là đáp án đúng, bị loại nên một câu có thể có dưới bốn phương án.
 - `lib/grade.ts` chấm theo ngôn ngữ của đáp án: tiếng Việt tính cả dấu, tiếng Nhật không bỏ qua lỗi kana, các ngôn ngữ khác vẫn bỏ dấu Latin. Bộ thẻ đặt sai ngôn ngữ thì xét theo chữ trong đáp án.
-- Khi dán ba cột, cột thứ hai hoặc thứ ba chỉ được nhận là cách đọc nếu phần lớn là kana hoặc phiên âm. Romaji không được nhận ra và nằm trong định nghĩa.
+- Khi dán ba cột, cột thứ hai hoặc thứ ba được nhận là cách đọc nếu phần lớn là kana hoặc phiên âm. Romaji được nhận khi bảng có từ hai dòng, thuật ngữ là tiếng Nhật và cột đó không có ô trống; nếu không thì nằm trong định nghĩa.

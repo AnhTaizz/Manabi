@@ -149,7 +149,7 @@ export const t = {
   import: {
     title: 'Nhập dữ liệu',
     intro:
-      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào. Bảng ba cột có kana hoặc phiên âm sẽ được nhận làm cách đọc.',
+      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào. Bảng ba cột có kana, romaji hoặc phiên âm sẽ được nhận làm cách đọc.',
     aiSummary: 'Lấy danh sách từ ChatGPT hoặc Claude',
     aiBody: 'Thêm câu này vào cuối yêu cầu của bạn, rồi chép kết quả vào ô bên dưới:',
     aiPrompt:
@@ -176,12 +176,16 @@ export const t = {
         ? 'Chưa tách được định nghĩa. Dấu phân tách đang chọn không có trong dữ liệu.'
         : `${cards(n)} thiếu một mặt. Thẻ thiếu sẽ không được đưa vào khi học.`,
     looksLikeList: 'Có vẻ đây là bảng hoặc danh sách từ ChatGPT, còn lẫn ký hiệu và lời dẫn.',
+    looksLikeCsv: 'Có vẻ đây là bảng CSV, các ô cách nhau bằng dấu phẩy hoặc chấm phẩy.',
+    looksLikeRomaji: 'Bảng có cả kana lẫn romaji. Khi chuyển, kana được giữ làm cách đọc.',
+    looksLikeFence: 'Danh sách nằm trong khối mã, còn lẫn ký hiệu hoặc lời dẫn.',
     tidy: 'Chuyển thành thẻ',
-    tidied: (dropped: string[]) => {
-      if (dropped.length === 0) return 'Đã chuyển thành thẻ.'
+    tidied: (dropped: string[], romaji = false) => {
+      const end = romaji ? ' Cột romaji được bỏ vì đã có kana.' : ''
+      if (dropped.length === 0) return `Đã chuyển thành thẻ.${end}`
       const shown = dropped.slice(0, 2).map((line) => `“${line.slice(0, 40)}”`)
       const more = dropped.length > 2 ? ' và các dòng khác' : ''
-      return `Đã chuyển thành thẻ và bỏ ${dropped.length} dòng: ${shown.join(', ')}${more}.`
+      return `Đã chuyển thành thẻ và bỏ ${dropped.length} dòng: ${shown.join(', ')}${more}.${end}`
     },
     useSuggestion: (name: string) => `Dùng ${name}`,
     noTerm: 'Thiếu thuật ngữ',
@@ -753,6 +757,51 @@ export const t = {
     resetAction: 'Đặt lại',
     resetBody: (title: string) =>
       `Xóa toàn bộ tiến độ luyện tập và lịch sử thi thử của “${title}”? Câu hỏi vẫn giữ nguyên.`,
+  },
+
+  importBank: {
+    intro:
+      'Hỗ trợ JSON (Manabi v1 và exam.json cũ), CSV và TSV. Dữ liệu chỉ lưu trên thiết bị này.',
+    backToLibrary: 'Quay lại Thư viện',
+    fileField: 'Chọn tệp ngân hàng đề',
+    fileChosen: (name: string) => `Đã chọn tệp: ${name}`,
+    dropHint: 'Kéo thả tệp JSON / CSV / TSV vào đây',
+    chooseFile: 'Chọn tệp từ máy',
+    clear: 'Xóa nội dung',
+    formatLabel: 'Định dạng dữ liệu',
+    formatAuto: 'Tự nhận diện',
+    pasteLabel: 'Hoặc dán trực tiếp nội dung JSON / CSV / TSV',
+    pasteField: 'Nội dung ngân hàng đề',
+    pastePlaceholder: 'Dán JSON chuẩn Manabi (hoặc exam.json), CSV hoặc TSV có dòng tiêu đề...',
+    detectedFormatLabel: 'Định dạng:',
+    quickStats: (total: number, valid: number, errors: number, warnings: number) =>
+      ` · Tổng ${total} câu · Hợp lệ chấm điểm: ${valid} · Lỗi: ${errors} · Cảnh báo: ${warnings}`,
+    previewAction: 'Kiểm tra & Xem trước',
+    titlePlaceholder: 'Nhập tên ngân hàng đề',
+    subjectOptional: 'Môn học (không bắt buộc)',
+    subjectPlaceholder: 'Ví dụ: Cơ sở dữ liệu',
+    noFolder: 'Chưa xếp thư mục',
+    statTotal: 'Tổng số câu',
+    statValid: 'Hợp lệ chấm điểm',
+    statErrors: 'Lỗi chặn lưu',
+    statWarnings: 'Cảnh báo',
+    errorsHeading: (n: number) => `Cần sửa ${n} lỗi trước khi lưu:`,
+    moreErrors: (n: number) => `… và ${n} lỗi khác.`,
+    warningsHeading: (n: number) => `${n} cảnh báo (vẫn có thể lưu):`,
+    moreWarnings: (n: number) => `… và ${n} cảnh báo khác.`,
+    conflictHeading: (title: string, count: number) =>
+      `Đã có ngân hàng trùng tên hoặc ID: “${title}” (${count} câu).`,
+    conflictKeepBoth: 'Tạo thành ngân hàng mới (giữ bản cũ)',
+    conflictOverwrite: 'Ghi đè ngân hàng hiện có',
+    previewHeading: (from: number, to: number, total: number) =>
+      `Xem trước câu hỏi (${from}–${to} / ${total})`,
+    footerValid: 'Hợp lệ:',
+    footerErrors: 'Lỗi:',
+    footerWarnings: 'Cảnh báo:',
+    backToEdit: 'Quay lại sửa',
+    saving: 'Đang lưu…',
+    saveBank: (n: number) => `Lưu ngân hàng (${n} câu)`,
+    saveFailed: 'Không thể lưu ngân hàng đề.',
   },
 
   exam: {
