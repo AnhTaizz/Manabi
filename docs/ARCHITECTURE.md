@@ -44,6 +44,7 @@ Trạng thái tạm nằm ngoài database và không có trong tệp sao lưu:
 
 ## Giới hạn cần biết
 
-- Mô hình hiện chỉ có thẻ hai mặt (`Term`). Chưa có câu hỏi với phương án cố định, đáp án và lời giải. Đây là phần việc của MNB-003.
-- `lib/buildTest.ts` không loại phương án trùng chữ khi hai thẻ có cùng nghĩa. Bộ dưới bốn thẻ không sinh được câu trắc nghiệm và chuyển sang dạng khác.
-- `lib/grade.ts` bỏ dấu Latin trước khi so sánh, nên “ma” được chấm đúng cho “má” kể cả khi tắt dung sai lỗi gõ. Dấu tiếng Nhật như “か” và “が” vẫn được phân biệt.
+- Thẻ có hai mặt và một ô `reading` không bắt buộc (`Term`). Cách đọc thuộc về mặt tiếng Nhật, nếu không có thì thuộc thuật ngữ (`lib/reading.ts`).
+- Bộ dưới bốn thẻ không sinh được câu trắc nghiệm và chuyển sang dạng khác. Phương án trùng chữ, hoặc cũng là đáp án đúng, bị loại nên một câu có thể có dưới bốn phương án.
+- `lib/grade.ts` chấm theo ngôn ngữ của đáp án: tiếng Việt tính cả dấu, tiếng Nhật không bỏ qua lỗi kana, các ngôn ngữ khác vẫn bỏ dấu Latin. Bộ thẻ đặt sai ngôn ngữ thì xét theo chữ trong đáp án.
+- Khi dán ba cột, cột thứ hai hoặc thứ ba chỉ được nhận là cách đọc nếu phần lớn là kana hoặc phiên âm. Romaji không được nhận ra và nằm trong định nghĩa.
