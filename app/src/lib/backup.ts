@@ -1,6 +1,7 @@
 import { t } from '../i18n/vi'
 import { db } from './db'
 import { newId } from './id'
+import { withReading } from './reading'
 import { clearTabData } from './draft'
 import { clearPlaces } from './place'
 import {
@@ -153,13 +154,16 @@ function isTermish(value: unknown): value is Term {
 
 function normalizeTerms(raw: unknown): Term[] {
   if (!Array.isArray(raw)) return []
-  return raw.filter(isTermish).map((term) => ({
-    id: typeof term.id === 'string' ? term.id : newId(),
-    term: term.term,
-    definition: term.definition,
-    starred: Boolean(term.starred),
-    image: typeof term.image === 'string' ? term.image : undefined,
-  }))
+  return raw.filter(isTermish).map((term) =>
+    withReading({
+      id: typeof term.id === 'string' ? term.id : newId(),
+      term: term.term,
+      definition: term.definition,
+      reading: term.reading,
+      starred: Boolean(term.starred),
+      image: typeof term.image === 'string' ? term.image : undefined,
+    }),
+  )
 }
 
 function normalizeSet(raw: Record<string, unknown>): StudySet | null {
@@ -336,7 +340,7 @@ function normalizeQuestionProgress(raw: Row): QuestionProgress | null {
 /** Keeps the preferences whose values make sense, one by one. */
 function normalizeSettings(raw: unknown): Partial<BackupSettings> {
   if (!isRow(raw)) return {}
-  const defaults = preferences({}) as unknown as Row
+  const defaults = preferences({ kanjiOnly: false }) as unknown as Row
   const kept = Object.entries(raw).filter(
     ([key, value]) =>
       typeof value === typeof defaults[key] &&

@@ -26,6 +26,8 @@ import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import { countAnswered, readTest } from '../lib/testSession'
 import { download, slugify, toCsv, toExport } from '../lib/exportSet'
+import { ReadingLine } from '../components/study/Reading'
+import { readingSide, spokenText } from '../lib/reading'
 import { t } from '../i18n/vi'
 import { speak } from '../lib/tts'
 
@@ -242,6 +244,7 @@ export default function SetDetail() {
             >
               <span lang={set.termLang} className="min-w-0 whitespace-pre-line break-words text-[17px] font-semibold">
                 {term.term || <span className="text-lemon-ink">{t.import.noTerm}</span>}
+                {readingSide(set) === 'term' && <ReadingLine set={set} term={term} />}
               </span>
               <span
                 lang={set.defLang}
@@ -250,12 +253,13 @@ export default function SetDetail() {
                 {term.definition || (
                   <span className="font-semibold text-lemon-ink">{t.import.noDefinition}</span>
                 )}
+                {readingSide(set) === 'definition' && <ReadingLine set={set} term={term} />}
               </span>
               <span className="flex items-center gap-1 justify-self-end">
                 <IconButton
                   label={t.set.listen(term.term)}
                   size="sm"
-                  onClick={() => speak(term.term, set.termLang)}
+                  onClick={() => speak(spokenText(set, term, 'term'), set.termLang)}
                 >
                   <IconSound width={16} height={16} />
                 </IconButton>

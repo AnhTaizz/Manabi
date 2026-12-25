@@ -1,6 +1,7 @@
 import { t } from '../i18n/vi'
 import { db } from '../lib/db'
 import { newId } from '../lib/id'
+import { withReading } from '../lib/reading'
 import { requestPersistentStorage } from '../lib/storage'
 import { scheduleBackup } from '../lib/folderBackup'
 import type { Folder, SetId, StudySet, Term, TermId } from '../lib/types'
@@ -52,7 +53,7 @@ export async function saveSet(set: StudySet): Promise<StudySet> {
   const clean: StudySet = {
     ...set,
     title: set.title.trim() || t.set.untitled,
-    terms: set.terms.filter((t) => t.term.trim() || t.definition.trim()),
+    terms: set.terms.filter((t) => t.term.trim() || t.definition.trim()).map(withReading),
     updatedAt: Date.now(),
   }
   await db.sets.put(clean)

@@ -34,6 +34,6 @@ export function filterSets(sets: readonly StudySet[], query: string): StudySet[]
     (set) =>
       matches(set.title) ||
       matches(set.description) ||
-      set.terms.some((term) => matches(term.term) || matches(term.definition)),
+      set.terms.some((term) => matches(term.term) || matches(term.definition) || matches(term.reading ?? '')),
   )
 }

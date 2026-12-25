@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
@@ -27,7 +28,7 @@ import {
   type TestQuestion,
 } from '../../lib/buildTest'
 import { answerOptions, grade } from '../../lib/grade'
-import type { Term } from '../../lib/types'
+import type { StudySet, Term } from '../../lib/types'
 
 type Answers = Record<string, string>
 /** Matching answers are keyed `${questionId}:${promptTermId}` -> answer term id. */
@@ -235,6 +236,7 @@ export default function Test() {
             questions={questions}
             answers={answers}
             matches={matches}
+            set={set}
             wrongCount={wrongTerms.length}
             onRetryWrong={retryWrong}
             onRetake={abandon}
@@ -572,6 +574,7 @@ function missedTerms(questions: readonly TestQuestion[], marked: Marked): Term[]
 }
 
 function Results({
+  set,
   marked,
   questions,
   answers,
@@ -585,6 +588,7 @@ function Results({
   questions: TestQuestion[]
   answers: Answers
   matches: Matches
+  set: StudySet
   wrongCount: number
   onRetryWrong: () => void
   onRetake: () => void
@@ -681,6 +685,7 @@ function Results({
             return (
               <ReviewCard key={question.id} index={index} ok={ok}>
                 <p className="mt-1 font-semibold">{question.prompt}</p>
+                <Reading set={set} term={question.term} />
                 {question.type === 'trueFalse' && (
                   <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{question.shown}</p>
                 )}

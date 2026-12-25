@@ -63,8 +63,14 @@ describe('tidyPaste', () => {
 
   it('drops a number column and keeps the extra ones in the definition', () => {
     expect(
-      pairs('| STT | Từ | Đọc | Nghĩa |\n| --- | --- | --- | --- |\n| 1 | 学校 | がっこう | Trường học |'),
-    ).toEqual([['学校', 'がっこう · Trường học']])
+      pairs('| STT | Từ | Loại | Nghĩa |\n| --- | --- | --- | --- |\n| 1 | 学校 | danh từ | Trường học |'),
+    ).toEqual([['学校', 'danh từ · Trường học']])
+  })
+
+  it('takes a column of kana for the reading, not for a part of the definition', () => {
+    const table = '| STT | Từ | Đọc | Nghĩa |\n| --- | --- | --- | --- |\n| 1 | 学校 | がっこう | Trường học |'
+    expect(pairs(table)).toEqual([['学校', 'Trường học']])
+    expect(parseImport(tidyPaste(table)!.text)[0].reading).toBe('がっこう')
   })
 
   it('reads numbered and bulleted lists, hyphenated words included', () => {

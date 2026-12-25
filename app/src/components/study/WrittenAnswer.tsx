@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import clsx from 'clsx'
 import { t } from '../../i18n/vi'
-import type { Grade } from '../../lib/grade'
+import { KANJI, type Grade } from '../../lib/grade'
 import { Button } from '../ui/Button'
 
 interface WrittenAnswerProps {
@@ -10,6 +10,8 @@ interface WrittenAnswerProps {
   onChange: (value: string) => void
   onSubmit: () => void
   result?: { grade: Grade; expected: string }
+  /** Shown with the result: how the word is read. */
+  reading?: ReactNode
   onOverride?: () => void
   onContinue?: () => void
   placeholder?: string
@@ -45,6 +47,7 @@ export function WrittenAnswer({
   onChange,
   onSubmit,
   result,
+  reading,
   onOverride,
   onContinue,
   placeholder = t.common.typeAnswer,
@@ -102,9 +105,11 @@ export function WrittenAnswer({
           role="status"
         >
           <p className={clsx('text-sm font-bold', tone?.text)}>{tone?.label}</p>
-          {result.grade !== 'correct' && (
+          {/* Right in kana still shows the kanji. */}
+          {(result.grade !== 'correct' || (KANJI.test(result.expected) && !KANJI.test(value))) && (
             <p lang={lang} className="mt-1 text-lg font-semibold">{result.expected}</p>
           )}
+          {reading}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {onContinue && (
               <Button onClick={onContinue}>

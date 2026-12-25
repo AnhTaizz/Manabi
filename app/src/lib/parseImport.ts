@@ -1,4 +1,5 @@
 import { newId } from './id'
+import { readingColumn, withReading } from './reading'
 import type { Term } from './types'
 
 export type TermSeparator = 'tab' | 'comma' | 'dash' | 'custom'
@@ -44,7 +45,8 @@ function rowDelimiter(o: ImportOptions): string {
 
 /**
  * Parse pasted text into terms. Splits on the row delimiter, then on the
- * first occurrence of the term delimiter so definitions may contain it.
+ * first occurrence of the term delimiter so definitions may contain it. Three
+ * columns copied from a table are a card with its reading, if one looks like it.
  */
 export function parseImport(text: string, options: ImportOptions = DEFAULT_IMPORT_OPTIONS): Term[] {
   const rowDelim = rowDelimiter(options)
@@ -56,10 +58,17 @@ export function parseImport(text: string, options: ImportOptions = DEFAULT_IMPOR
       ? text.split(/\n\s*\n/)
       : text.split(rowDelim === '\n' ? /\r?\n/ : rowDelim)
 
+  const lines = rows.map((raw) => raw.replace(/\r/g, '').trim()).filter(Boolean)
+  const column = termDelim === '\t' ? readingColumn(lines.map((row) => row.split('\t'))) : null
+
   const out: Term[] = []
-  for (const raw of rows) {
-    const row = raw.replace(/\r/g, '').trim()
-    if (!row) continue
+  for (const row of lines) {
+    const cells = row.split('\t').map((cell) => cell.trim())
+    if (column && cells.length === 3) {
+      const card = { term: cells[0], definition: cells[3 - column], reading: cells[column] }
+      out.push({ id: newId(), ...withReading(card), starred: false })
+      continue
+    }
     const at = row.indexOf(termDelim)
     const term = (at === -1 ? row : row.slice(0, at)).trim()
     const definition = (at === -1 ? '' : row.slice(at + termDelim.length)).trim()
@@ -121,8 +130,11 @@ function tableRows(lines: string[]): string[] {
     rows.push(line.replace(/^\||\|$/g, '').split('|').map(plain))
   })
   const numbered = rows.length > 0 && rows.every((row) => row.length > 2 && /^\d+[.)]?$/.test(row[0]))
-  return rows.map((row) => {
-    const [term = '', ...rest] = numbered ? row.slice(1) : row
+  const cards = numbered ? rows.map((row) => row.slice(1)) : rows
+  const column = readingColumn(cards)
+  return cards.map((row) => {
+    if (column && row.length === 3) return [row[0], row[3 - column], row[column]].join('\t')
+    const [term = '', ...rest] = row
     return `${term}\t${rest.filter(Boolean).join(' · ')}`
   })
 }
@@ -170,5 +182,5 @@ export function tidyPaste(text: string): { text: string; dropped: string[] } | n
 
 /** Round-trips through `parseImport` with tab/newline defaults. */
 export function toImportText(terms: readonly Term[]): string {
-  return terms.map((t) => `${t.term}\t${t.definition}`).join('\n')
+  return terms.map((t) => [t.term, t.definition, ...(t.reading ? [t.reading] : [])].join('\t')).join('\n')
 }

@@ -6,7 +6,7 @@ export interface Term {
   id: TermId
   term: string
   definition: string
-  /** How the term is read: kana for Japanese, a transcription for English. */
+  /** How the foreign word is read: kana for Japanese, a transcription for English. */
   reading?: string
   starred: boolean
   /** Optional data-URL image stored alongside the term. */
@@ -101,7 +101,6 @@ export const DEFAULT_SETTINGS: Settings = {
   starredOnlyDefault: false,
   typoTolerance: true,
   retypeOnMiss: true,
-  kanjiOnly: false,
   installBannerDismissed: false,
   lastBackupAt: 0,
   backupReminderDays: 7,

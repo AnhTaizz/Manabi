@@ -5,6 +5,7 @@ import { Page } from '../components/layout/AppShell'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { decodeSet, payloadToSet, type SharePayload } from '../lib/shareLink'
 import { saveSet } from '../store/sets'
+import { ReadingLine } from '../components/study/Reading'
 import { t } from '../i18n/vi'
 
 /**
@@ -87,7 +88,10 @@ export default function SharedSet() {
               key={term.id}
               className="grid gap-2 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3 sm:grid-cols-2"
             >
-              <span lang={preview.termLang} className="font-semibold">{term.term}</span>
+              <span lang={preview.termLang} className="font-semibold">
+                {term.term}
+                <ReadingLine set={preview} term={term} />
+              </span>
               <span className="text-sm text-[var(--oq-text-soft)]">{term.definition}</span>
             </li>
           ))}

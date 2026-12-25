@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { WrittenAnswer } from '../../components/study/WrittenAnswer'
 import { ModeComplete, RoundSummary } from '../../components/study/RoundSummary'
@@ -8,6 +9,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { spokenText } from '../../lib/reading'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
@@ -198,7 +200,10 @@ export default function Write() {
                       label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
-                        speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
+                        speak(
+                          spokenText(set, current, promptSide),
+                          promptSide === 'term' ? set.termLang : set.defLang,
+                        )
                       }
                     >
                       <IconSound width={18} height={18} />
@@ -216,6 +221,7 @@ export default function Write() {
                     placeholder={retype ? t.write.retypePlaceholder : t.common.typeAnswer}
                     onSubmit={() => void submit()}
                     result={result ? { grade: result, expected } : undefined}
+                    reading={<Reading set={set} term={current} />}
                     onOverride={async () => {
                       await overrideAnswer(id, current.id, progress.get(current.id))
                       setResult('correct')

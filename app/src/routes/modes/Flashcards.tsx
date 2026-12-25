@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { CardText, FlipCard } from '../../components/study/FlipCard'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -15,6 +16,7 @@ import {
   IconSound,
   IconStar,
 } from '../../components/ui/Icon'
+import { spokenText } from '../../lib/reading'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useDeck, useStudySet } from '../../hooks/useStudySet'
@@ -24,6 +26,7 @@ import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { readPlace, writePlace } from '../../lib/place'
 import { ignoreRepeatClick } from '../../lib/repeatClick'
+import { answerSide } from '../../lib/buildTest'
 import { speak } from '../../lib/tts'
 import type { PromptSide } from '../../lib/types'
 
@@ -121,7 +124,9 @@ export default function Flashcards() {
   const backName = promptSide === 'term' ? t.common.definition : t.common.term
 
   const readAloud = () => {
-    if (current) speak(flipped ? backText : frontText, (flipped ? backLang : frontLang) ?? 'en-US')
+    if (!current || !set) return
+    const side = flipped ? answerSide(promptSide) : promptSide
+    speak(spokenText(set, current, side), side === 'term' ? set.termLang : set.defLang)
   }
 
   // A first flip is what counts as having studied, not just opening the page.
@@ -322,6 +327,7 @@ export default function Flashcards() {
                         {backName}
                       </span>
                       <CardText lang={backLang}>{backText}</CardText>
+                      {set && <Reading set={set} term={current} />}
                     </>
                   }
                 />

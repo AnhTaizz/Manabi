@@ -1,3 +1,4 @@
+import { withReading } from './reading'
 import { fold } from './search'
 import type { StudySet, Term } from './types'
 
@@ -8,7 +9,7 @@ export interface SetExport {
   description: string
   termLang: string
   defLang: string
-  terms: Array<Pick<Term, 'term' | 'definition' | 'starred'>>
+  terms: Array<Pick<Term, 'term' | 'definition' | 'reading' | 'starred'>>
 }
 
 export function toExport(set: StudySet): SetExport {
@@ -19,11 +20,14 @@ export function toExport(set: StudySet): SetExport {
     description: set.description,
     termLang: set.termLang,
     defLang: set.defLang,
-    terms: set.terms.map((t) => ({
-      term: t.term,
-      definition: t.definition,
-      starred: t.starred,
-    })),
+    terms: set.terms.map((t) =>
+      withReading({
+        term: t.term,
+        definition: t.definition,
+        reading: t.reading,
+        starred: t.starred,
+      }),
+    ),
   }
 }
 
@@ -32,9 +36,13 @@ function csvCell(value: string): string {
 }
 
 export function toCsv(set: StudySet): string {
-  const rows = [['term', 'definition', 'starred'].join(',')]
+  // The extra column only where it says something, last so the others stay put.
+  const readings = set.terms.some((t) => t.reading)
+  const rows = [['term', 'definition', 'starred', ...(readings ? ['reading'] : [])].join(',')]
   for (const t of set.terms) {
-    rows.push([csvCell(t.term), csvCell(t.definition), String(t.starred)].join(','))
+    const cells = [csvCell(t.term), csvCell(t.definition), String(t.starred)]
+    if (readings) cells.push(csvCell(t.reading ?? ''))
+    rows.push(cells.join(','))
   }
   return rows.join('\n')
 }

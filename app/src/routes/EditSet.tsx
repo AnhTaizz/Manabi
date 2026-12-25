@@ -17,6 +17,7 @@ import {
   type LanguagesChosen,
 } from '../lib/draft'
 import { guessLanguage, suggestLanguage } from '../lib/language'
+import { readingSide } from '../lib/reading'
 import { blankSet, blankTerm, getSet, saveSet } from '../store/sets'
 import { LANGUAGES } from '../lib/tts'
 import type { StudySet, Term } from '../lib/types'
@@ -53,7 +54,7 @@ type Side = keyof LanguagesChosen
 const fieldId = (termId: string, side: Side) => `${side}-${termId}`
 const removeId = (termId: string) => `remove-${termId}`
 
-const isBlank = (term: Term) => !term.term.trim() && !term.definition.trim()
+const isBlank = (term: Term) => !term.term.trim() && !term.definition.trim() && !term.reading?.trim()
 
 /** The field to fill in on the first of these cards that lacks a side. */
 function missingField(terms: readonly Term[]): string | null {
@@ -67,6 +68,7 @@ function CardRow({
   set,
   flagged,
   autoFocus,
+  withReading,
   onChange,
   onRemove,
   onEnter,
@@ -77,6 +79,7 @@ function CardRow({
   /** It arrived without one of its sides, so say which. */
   flagged: boolean
   autoFocus: boolean
+  withReading: boolean
   onChange: (changes: Partial<Term>) => void
   onRemove: () => void
   onEnter: (side: Side) => void
@@ -145,6 +148,17 @@ function CardRow({
           placeholder={t.editor.definitionPlaceholder}
           aria-label={t.editor.definitionN(index + 1)}
         />
+        {withReading && (
+          <UnderlineInput
+            value={term.reading ?? ''}
+            lang={set[LANGUAGE_KEY[readingSide(set)]]}
+            onChange={(e) => onChange({ reading: e.target.value })}
+            onKeyDown={enter('definition')}
+            caption={t.common.reading}
+            placeholder={t.editor.readingPlaceholder}
+            aria-label={t.editor.readingN(index + 1)}
+          />
+        )}
       </div>
     </Reorder.Item>
   )
@@ -285,6 +299,18 @@ function Editor({ id }: { id: string | undefined }) {
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView?.({ block: 'center' })
   }, [error])
+
+  const [readingsAsked, setReadingsAsked] = useState(false)
+  const withReading = useMemo(
+    () =>
+      readingsAsked ||
+      Boolean(
+        draft &&
+          (draft.set[LANGUAGE_KEY[readingSide(draft.set)]].startsWith('ja') ||
+            draft.set.terms.some((term) => term.reading)),
+      ),
+    [draft, readingsAsked],
+  )
 
   const filledCount = useMemo(() => draft?.set.terms.filter(isComplete).length ?? 0, [draft])
 
@@ -479,6 +505,15 @@ function Editor({ id }: { id: string | undefined }) {
           >
             <IconShuffle width={14} height={14} /> {t.editor.reverse}
           </button>
+          {!withReading && (
+            <button
+              type="button"
+              onClick={() => setReadingsAsked(true)}
+              className="touch-target flex items-center gap-1.5 text-[13px] font-semibold text-indigo-ink"
+            >
+              <IconPlus width={14} height={14} /> {t.editor.addReadings}
+            </button>
+          )}
         </div>
         {suggestions.map(({ side, code }) => (
           <div
@@ -508,6 +543,7 @@ function Editor({ id }: { id: string | undefined }) {
               set={set}
               flagged={flagged.has(term.id)}
               autoFocus={term.id === addedId}
+              withReading={withReading}
               onChange={(changes) => patchTerm(term.id, changes)}
               onRemove={() => removeTerm(term.id)}
               onEnter={(side) => onEnter(index, side)}

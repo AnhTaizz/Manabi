@@ -1,5 +1,6 @@
 import { t } from '../i18n/vi'
 import { newId } from './id'
+import { withReading } from './reading'
 import type { StudySet, Term } from './types'
 
 /**
@@ -22,6 +23,8 @@ export interface SharePayload {
   dl: string
   /** [term, definition] pairs — shorter than objects, and this goes in a URL. */
   c: Array<[string, string]>
+  /** Readings, card by card. Apart from the pairs, so an older version still opens the link. */
+  r?: string[]
 }
 
 /**
@@ -77,6 +80,7 @@ export function toPayload(set: StudySet): SharePayload {
     tl: set.termLang,
     dl: set.defLang,
     c: set.terms.map((term) => [term.term, term.definition]),
+    ...(set.terms.some((term) => term.reading) && { r: set.terms.map((term) => term.reading ?? '') }),
   }
 }
 
@@ -138,9 +142,12 @@ export async function decodeSet(fragment: string): Promise<DecodeResult> {
 /** A shared payload as a set ready to save, with ids of its own. */
 export function payloadToSet(payload: SharePayload): StudySet {
   const now = Date.now()
+  const readings: unknown[] = Array.isArray(payload.r) ? payload.r : []
   const terms: Term[] = payload.c
-    .filter(([term, definition]) => term.trim() || definition.trim())
-    .map(([term, definition]) => ({ id: newId(), term, definition, starred: false }))
+    .map(([term, definition], i) =>
+      withReading({ id: newId(), term, definition, reading: readings[i] as string, starred: false }),
+    )
+    .filter(({ term, definition }) => term.trim() || definition.trim())
   return {
     id: newId(),
     title: payload.t.trim() || t.set.shared,

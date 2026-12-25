@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { ChoiceGrid } from '../../components/study/ChoiceGrid'
 import { WrittenAnswer } from '../../components/study/WrittenAnswer'
@@ -9,6 +10,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { spokenText } from '../../lib/reading'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
@@ -244,7 +246,10 @@ export default function Learn() {
                       label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
-                        speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
+                        speak(
+                          spokenText(set, question.term, promptSide),
+                          promptSide === 'term' ? set.termLang : set.defLang,
+                        )
                       }
                     >
                       <IconSound width={18} height={18} />
@@ -276,8 +281,8 @@ export default function Learn() {
                           animate={{ opacity: 1 }}
                           className="mt-5 flex items-center justify-between gap-4"
                         >
+                          <div role="status" className="min-w-0">
                           <p
-                            role="status"
                             className={
                               'font-bold ' +
                               (answered.grade === 'correct' ? 'text-mint-ink' : 'text-coral-ink')
@@ -285,6 +290,8 @@ export default function Learn() {
                           >
                             {answered.grade === 'correct' ? t.common.correct : t.common.incorrect}
                           </p>
+                          <Reading set={set} term={question.term} />
+                          </div>
                           <Button autoFocus onClick={() => void advance()}>
                             {t.common.continue}{' '}
                             <span aria-hidden className="ml-1 opacity-60">
@@ -312,6 +319,7 @@ export default function Learn() {
                         )
                       }
                       result={answered ? { grade: answered.grade, expected } : undefined}
+                      reading={<Reading set={set} term={question.term} />}
                       onOverride={() => void override()}
                       onContinue={() => void advance()}
                     />

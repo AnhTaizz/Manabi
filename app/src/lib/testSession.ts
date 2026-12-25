@@ -25,7 +25,7 @@ export function countAnswered({ questions, answers, matches }: TestSession): num
 
 /** Questions hold copies of the cards, so an edited set makes a test stale. */
 const signature = (terms: readonly Term[]) =>
-  JSON.stringify(terms.map((term) => [term.id, term.term, term.definition]))
+  JSON.stringify(terms.map((term) => [term.id, term.term, term.definition, ...(term.reading ? [term.reading] : [])]))
 
 export function readTest(id: SetId, terms: readonly Term[]): TestSession | null {
   try {

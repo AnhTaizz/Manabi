@@ -57,6 +57,35 @@ describe('EditSet', () => {
     expect(saved.terms.map((term) => term.term)).toEqual(['学校', '先生'])
   })
 
+  it('takes readings from a third column and lets them be corrected', async () => {
+    const user = userEvent.setup()
+    open('/create?import=1')
+    await paste(user, '学校\tがっこう\tTrường học\n先生\tせんせえ\tGiáo viên')
+    await user.click(screen.getByRole('button', { name: 'Nhập 2 thẻ' }))
+    await user.type(screen.getByLabelText('Tên bộ thẻ'), 'N5')
+    expect(screen.getByLabelText('Cách đọc 1')).toHaveValue('がっこう')
+    await user.clear(screen.getByLabelText('Cách đọc 2'))
+    await user.type(screen.getByLabelText('Cách đọc 2'), 'せんせい')
+    await user.click(screen.getByRole('button', { name: 'Lưu bộ thẻ' }))
+
+    await screen.findByRole('heading', { name: 'Set page' })
+    const [saved] = await listSets()
+    expect(saved.terms.map((term) => [term.definition, term.reading])).toEqual([
+      ['Trường học', 'がっこう'],
+      ['Giáo viên', 'せんせい'],
+    ])
+  })
+
+  it('offers readings to an English set only when asked', async () => {
+    const user = userEvent.setup()
+    await seedSet()
+    open('/set/set-1/edit')
+    await screen.findByLabelText('Thuật ngữ 1')
+    expect(screen.queryByLabelText('Cách đọc 1')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Thêm cách đọc' }))
+    expect(screen.getByLabelText('Cách đọc 1')).toBeInTheDocument()
+  })
+
   it('warns about a wrong separator and fixes it in one click', async () => {
     const user = userEvent.setup()
     open('/create?import=1')

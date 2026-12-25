@@ -1,4 +1,5 @@
 import { VIETNAMESE } from './language'
+import { readingSide } from './reading'
 import type { StudySet, Term } from './types'
 
 export type Grade = 'correct' | 'typo' | 'incorrect'
@@ -6,7 +7,7 @@ export type Grade = 'correct' | 'typo' | 'incorrect'
 const ARTICLES = /^(a|an|the|el|la|los|las|le|les|un|una|der|die|das|il|lo)\s+/i
 const PUNCTUATION = /[.,/#!$%^&*;:{}=\-_`~()[\]"'?¿¡!·。、，；：・〜…「」『』【】〔〕]/g
 const KANA = /[\u3040-\u30ff]/
-const KANJI = /[\u3400-\u9fff々]/
+export const KANJI = /[\u3400-\u9fff々]/
 const CJK = /[\u3040-\u30ff\u3400-\u9fff々]/
 /** What a Japanese keyboard types at full width: ＡＢＣ（）， and the space. */
 const FULL_WIDTH = /[\uff01-\uff9f\u3000]+/g
@@ -29,7 +30,10 @@ export function answerOptions(
   term: Term,
   side: 'term' | 'definition',
 ): GradeOptions {
-  return side === 'term' ? { lang: set.termLang, reading: term.reading } : { lang: set.defLang }
+  return {
+    lang: side === 'term' ? set.termLang : set.defLang,
+    reading: side === readingSide(set) ? term.reading : undefined,
+  }
 }
 
 const halfWidth = (value: string) => value.replace(FULL_WIDTH, (run) => run.normalize('NFKC'))
