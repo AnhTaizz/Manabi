@@ -1,6 +1,6 @@
 # Trạng thái Manabi
 
-**MNB-007 (ôn tập ngắt quãng) đã xong trên nhánh `feat/mnb-007-spaced-review`, chờ chủ dự án duyệt.** Chưa push, chưa merge. MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-008 (sửa các lỗi nhỏ còn lại) đang làm trên nhánh `feat/mnb-008-small-fixes`.** MNB-007 đã merge vào `main` (`68aca4c`, PR #5). MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## MNB-007, ngày 2026-12-25
 

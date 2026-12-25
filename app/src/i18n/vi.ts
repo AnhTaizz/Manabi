@@ -149,7 +149,7 @@ export const t = {
   import: {
     title: 'Nhập dữ liệu',
     intro:
-      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào. Bảng ba cột có kana hoặc phiên âm sẽ được nhận làm cách đọc.',
+      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào. Bảng ba cột có kana, romaji hoặc phiên âm sẽ được nhận làm cách đọc.',
     aiSummary: 'Lấy danh sách từ ChatGPT hoặc Claude',
     aiBody: 'Thêm câu này vào cuối yêu cầu của bạn, rồi chép kết quả vào ô bên dưới:',
     aiPrompt:
@@ -176,12 +176,16 @@ export const t = {
         ? 'Chưa tách được định nghĩa. Dấu phân tách đang chọn không có trong dữ liệu.'
         : `${cards(n)} thiếu một mặt. Thẻ thiếu sẽ không được đưa vào khi học.`,
     looksLikeList: 'Có vẻ đây là bảng hoặc danh sách từ ChatGPT, còn lẫn ký hiệu và lời dẫn.',
+    looksLikeCsv: 'Có vẻ đây là bảng CSV, các ô cách nhau bằng dấu phẩy hoặc chấm phẩy.',
+    looksLikeRomaji: 'Bảng có cả kana lẫn romaji. Khi chuyển, kana được giữ làm cách đọc.',
+    looksLikeFence: 'Danh sách nằm trong khối mã, còn lẫn ký hiệu hoặc lời dẫn.',
     tidy: 'Chuyển thành thẻ',
-    tidied: (dropped: string[]) => {
-      if (dropped.length === 0) return 'Đã chuyển thành thẻ.'
+    tidied: (dropped: string[], romaji = false) => {
+      const end = romaji ? ' Cột romaji được bỏ vì đã có kana.' : ''
+      if (dropped.length === 0) return `Đã chuyển thành thẻ.${end}`
       const shown = dropped.slice(0, 2).map((line) => `“${line.slice(0, 40)}”`)
       const more = dropped.length > 2 ? ' và các dòng khác' : ''
-      return `Đã chuyển thành thẻ và bỏ ${dropped.length} dòng: ${shown.join(', ')}${more}.`
+      return `Đã chuyển thành thẻ và bỏ ${dropped.length} dòng: ${shown.join(', ')}${more}.${end}`
     },
     useSuggestion: (name: string) => `Dùng ${name}`,
     noTerm: 'Thiếu thuật ngữ',

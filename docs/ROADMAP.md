@@ -10,7 +10,8 @@ Mỗi đợt làm một mốc. Các mốc sau MNB-001 là dự kiến và có th
 | MNB-004 | Luyện trắc nghiệm đề gốc, thi thử, đồng hồ, autosave, phục hồi phiên, làm lại câu sai, KaTeX (đã merge `main`) | SK-004 |
 | MNB-005 | Danh sách câu cần ôn, lọc kết hợp, thống kê theo chương và môn (đã merge `main`) | SK-005 |
 | MNB-006 | Chấm theo ngôn ngữ, ô cách đọc, phương án không trùng, báo thiếu giọng đọc (đã merge `main`) | |
-| MNB-007 | Lịch ôn ngắt quãng cho thẻ và câu hỏi, buổi "Ôn hôm nay" (xong ở nhánh `feat/mnb-007-spaced-review`, chờ chủ dự án duyệt) | |
+| MNB-007 | Lịch ôn ngắt quãng cho thẻ và câu hỏi, buổi "Ôn hôm nay" (đã merge `main`) | |
+| MNB-008 | Nhập CSV và khối mã, cột romaji, soạn bộ thẻ lớn không bị trễ, dọn chuỗi và test | |
 
 ## Điều kiện nghiệm thu đã biết
 
