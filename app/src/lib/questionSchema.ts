@@ -1,3 +1,4 @@
+import type { Review } from './schedule'
 import type { FolderId } from './types'
 
 export const QUESTION_SCHEMA_VERSION = 1 as const
@@ -69,6 +70,8 @@ export interface QuestionProgress {
   incorrectCount: number
   /** Right answers in a row since the last wrong one. Missing on progress from before MNB-005. */
   correctStreak?: number
+  /** When it comes back for review. Missing on progress from before MNB-007, see `questionReview`. */
+  review?: Review
   status: QuestionProgressStatus
   flagged: boolean
   lastAnsweredAt: number

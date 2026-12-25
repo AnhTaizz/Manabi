@@ -1,6 +1,6 @@
 import { db } from '../lib/db'
 import { newId } from '../lib/id'
-import { nextStreak } from '../lib/review'
+import { nextQuestionReview, nextStreak } from '../lib/review'
 import { gradeExamSession } from '../lib/examEngine'
 import { scheduleBackup } from '../lib/folderBackup'
 import type {
@@ -447,6 +447,7 @@ export async function submitExamSession(
         const res = graded.perQuestion[q.questionId]
         const prev = previous[i]
         const streak = nextStreak(prev, res)
+        const review = nextQuestionReview(prev, res, completedAt)
         progress.push({
           bankId: session.bankId,
           questionId: q.questionId,
@@ -454,6 +455,7 @@ export async function submitExamSession(
           correctCount: (prev?.correctCount ?? 0) + (res === 'correct' ? 1 : 0),
           incorrectCount: (prev?.incorrectCount ?? 0) + (res === 'wrong' ? 1 : 0),
           ...(streak === undefined ? {} : { correctStreak: streak }),
+          ...(review ? { review } : {}),
           status:
             res === 'correct'
               ? 'correct'

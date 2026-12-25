@@ -1,4 +1,4 @@
-import { needsReview } from './review'
+import { isQuestionDue, needsReview } from './review'
 import { shuffle } from './shuffle'
 import {
   isQuestionGradable,
@@ -14,7 +14,7 @@ import {
 } from './questionSchema'
 
 export type ExamScope = 'all' | 'range' | 'chapter' | 'custom_ids'
-export type QuestionStatusFilter = 'all' | 'unseen' | 'review' | 'flagged'
+export type QuestionStatusFilter = 'all' | 'unseen' | 'review' | 'due' | 'flagged'
 
 export interface QuestionFilter {
   scope: ExamScope
@@ -61,6 +61,7 @@ export function matchQuestions(
       const p = progressMap.get(q.id)
       if (filter.status === 'unseen') return !p || p.attempts === 0
       if (filter.status === 'review') return needsReview(p)
+      if (filter.status === 'due') return isQuestionDue(p)
       if (filter.status === 'flagged') return p?.flagged === true
       return true
     })

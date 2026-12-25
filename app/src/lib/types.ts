@@ -75,6 +75,10 @@ export type ThemeSetting = 'light' | 'dark' | 'system'
 /** Which side of the card is shown as the prompt. */
 export type PromptSide = 'term' | 'definition'
 
+export type ReviewBy = 'written' | 'flip'
+export const REVIEW_SIZES = [10, 20, 50]
+export const DEFAULT_REVIEW_SIZE = 20
+
 export interface Settings {
   id: 'singleton'
   theme: ThemeSetting
@@ -87,6 +91,10 @@ export interface Settings {
   retypeOnMiss: boolean
   /** In Spell, kana alone does not count for a word written in kanji. */
   kanjiOnly?: boolean
+  /** Cards in one review session, `DEFAULT_REVIEW_SIZE` if never set. */
+  reviewSize?: number
+  /** How a review session asks, by typing if never set. */
+  reviewBy?: ReviewBy
   /** Set once the user dismisses the "install this app" banner. */
   installBannerDismissed: boolean
   /** When a full library backup was last taken, 0 if never. */

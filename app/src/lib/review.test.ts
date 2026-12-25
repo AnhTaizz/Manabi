@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { chapterStats, reviewQuestionIds, subjectStats, summarizeQuestions } from './bankStats'
 import { matchQuestions } from './examEngine'
-import { needsReview, nextStreak } from './review'
+import { isQuestionDue, needsReview, nextQuestionReview, nextStreak, questionReview } from './review'
+import { dayOf } from './schedule'
 import type { Question, QuestionBank, QuestionGrade, QuestionProgress } from './questionSchema'
 
 const progress = (questionId: string, over: Partial<QuestionProgress> = {}): QuestionProgress => ({
@@ -149,5 +150,41 @@ describe('lọc kết hợp', () => {
     expect(ids({ scope: 'range', rangeStart: 4, rangeEnd: 7, status: 'flagged' })).toEqual([['q5'], 0])
     expect(ids({ scope: 'all', status: 'unseen' })).toEqual([['q2', 'q7'], 0])
     expect(ids({ scope: 'all' })).toEqual([['q1', 'q2', 'q4', 'q5', 'q6', 'q7'], 1])
+  })
+})
+
+describe('lịch ôn của câu hỏi', () => {
+  const noon = (date: string) => new Date(`${date}T12:00:00`).getTime()
+  const day = (date: string) => dayOf(noon(date))
+
+  it('đúng khi đến hạn thì thưa dần, sai thì hôm sau, bỏ trống không đổi', () => {
+    let row = progress('q', { attempts: 1, lastAnsweredAt: noon('2026-01-01') })
+    const submit = (date: string, grade: QuestionGrade) => {
+      row = { ...row, review: nextQuestionReview(row, grade, noon(date)) }
+      return row.review?.due
+    }
+    row = { ...row, review: nextQuestionReview(undefined, 'correct', noon('2026-01-01')) }
+    expect(row.review?.due).toBe(day('2026-01-02'))
+    expect(submit('2026-01-01', 'correct')).toBe(day('2026-01-02'))
+    expect(submit('2026-01-02', 'unanswered')).toBe(day('2026-01-02'))
+    expect(submit('2026-01-02', 'correct')).toBe(day('2026-01-05'))
+    expect(submit('2026-01-05', 'wrong')).toBe(day('2026-01-06'))
+  })
+
+  it('câu chưa làm không có hạn ôn, kể cả khi đã đánh dấu hoặc bỏ trống', () => {
+    expect(nextQuestionReview(undefined, 'unanswered', noon('2026-01-01'))).toBeUndefined()
+    expect(isQuestionDue(undefined)).toBe(false)
+    expect(isQuestionDue(progress('q', { flagged: true }))).toBe(false)
+  })
+
+  it('câu làm trước khi có lịch được tính từ lần trả lời gần nhất', () => {
+    const old = { attempts: 3, lastAnsweredAt: noon('2026-01-01') }
+    const due = (over: Partial<QuestionProgress>) => questionReview(progress('q', { ...old, ...over }))?.due
+    expect(due({ status: 'wrong', correctStreak: 0 })).toBe(day('2026-01-02'))
+    expect(due({ status: 'correct' })).toBe(day('2026-01-02'))
+    expect(due({ status: 'correct', correctStreak: 3 })).toBe(day('2026-01-08'))
+    const row = progress('q', { ...old, status: 'correct', correctStreak: 3 })
+    expect(isQuestionDue(row, noon('2026-01-07'))).toBe(false)
+    expect(isQuestionDue(row, noon('2026-01-08'))).toBe(true)
   })
 })
