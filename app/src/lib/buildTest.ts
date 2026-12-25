@@ -1,5 +1,7 @@
+import { isComplete } from './complete'
+import { answerOptions, type GradeOptions } from './grade'
 import { shuffle } from './shuffle'
-import type { Term } from './types'
+import type { StudySet, Term } from './types'
 
 export type QuestionType = 'written' | 'choice' | 'trueFalse' | 'matching'
 
@@ -86,6 +88,23 @@ export function sameText(a: string, b: string): boolean {
  */
 export const interchangeable = (a: Term, b: Term) =>
   a.id === b.id || sameText(a.term, b.term) || sameText(a.definition, b.definition)
+
+/**
+ * How to grade a typed answer to a card. Two cards can show the same prompt, like
+ * はし for bridge and for chopsticks, and nothing says which one is meant, so the
+ * answer to either is right.
+ */
+export function askedOptions(
+  set: Pick<StudySet, 'terms' | 'termLang' | 'defLang'>,
+  term: Term,
+  promptSide: 'term' | 'definition',
+): GradeOptions {
+  const side = answerSide(promptSide)
+  const others = set.terms
+    .filter((t) => t.id !== term.id && isComplete(t) && sameText(t[promptSide], term[promptSide]))
+    .map((t) => ({ text: t[side], reading: answerOptions(set, t, side).reading }))
+  return { ...answerOptions(set, term, side), ...(others.length > 0 ? { others } : {}) }
+}
 
 /** Wrong choices for a card: none that is right as well, and no two alike. */
 export function wrongChoices(

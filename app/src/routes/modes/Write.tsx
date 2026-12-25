@@ -19,8 +19,8 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, tallyMastery } from '../../lib/scheduler'
-import { answerSide } from '../../lib/buildTest'
-import { answerOptions, grade, type Grade } from '../../lib/grade'
+import { askedOptions } from '../../lib/buildTest'
+import { grade, type Grade } from '../../lib/grade'
 import { speak } from '../../lib/tts'
 import type { Term } from '../../lib/types'
 
@@ -89,7 +89,7 @@ export default function Write() {
 
   const submit = useCallback(async () => {
     if (!current || !set) return
-    const options = answerOptions(set, current, answerSide(promptSide))
+    const options = askedOptions(set, current, promptSide)
     if (retype) {
       // Copy-the-answer step: only a real match moves on.
       if (grade(typed, expected, false, options) === 'correct') void nextQuestion()

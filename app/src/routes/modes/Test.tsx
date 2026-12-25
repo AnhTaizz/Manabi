@@ -20,6 +20,7 @@ import { useSettings } from '../../store/useSettings'
 import {
   DEFAULT_TEST_CONFIG,
   answerSide,
+  askedOptions,
   buildTest,
   interchangeable,
   sideText,
@@ -28,7 +29,7 @@ import {
   type TestConfig,
   type TestQuestion,
 } from '../../lib/buildTest'
-import { answerOptions, grade } from '../../lib/grade'
+import { grade } from '../../lib/grade'
 import type { StudySet, Term } from '../../lib/types'
 
 type Answers = Record<string, string>
@@ -180,7 +181,7 @@ export default function Test() {
       if (question.type === 'trueFalse') ok = given === String(question.isTrue)
       else if (question.type === 'choice') ok = given === question.term.id
       else {
-        const options = answerOptions(set, question.term, answerSide(question.promptSide))
+        const options = askedOptions(set, question.term, question.promptSide)
         ok = grade(given, question.expected, settings.typoTolerance, options) !== 'incorrect'
       }
 

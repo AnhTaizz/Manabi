@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { grade } from './grade'
 import {
   DEFAULT_TEST_CONFIG,
   MATCHING_GROUP_SIZE,
+  askedOptions,
   buildTest,
   totalWeight,
   type TestConfig,
@@ -179,5 +181,40 @@ describe('buildTest', () => {
       buildTest(terms, config({ types: { written: false, choice: false, trueFalse: false, matching: false } })),
     ).toEqual([])
     expect(buildTest([], config())).toEqual([])
+  })
+})
+
+describe('askedOptions', () => {
+  const card = (id: string, term: string, definition: string, reading?: string) => ({ id, term, definition, reading, starred: false })
+  const set = {
+    termLang: 'ja-JP',
+    defLang: 'vi-VN',
+    terms: [
+      card('bridge', 'はし', 'cây cầu'),
+      card('sticks', ' はし ', 'đôi đũa'),
+      card('blank', 'はし', ' '),
+      card('dog', '犬', 'con chó', 'いぬ'),
+      card('big', '大きい', 'to', 'おおきい'),
+      card('huge', '巨大', 'to', 'きょだい'),
+    ],
+  }
+  const answer = (id: string, side: 'term' | 'definition', typed: string) => {
+    const term = set.terms.find((t) => t.id === id)!
+    const expected = side === 'term' ? term.definition : term.term
+    return grade(typed, expected, true, askedOptions(set, term, side))
+  }
+
+  it('accepts what either card with the same prompt says', () => {
+    expect(answer('bridge', 'term', 'cây cầu')).toBe('correct')
+    expect(answer('bridge', 'term', 'đôi đũa')).toBe('correct')
+    expect(answer('bridge', 'term', 'con chó')).toBe('incorrect')
+    expect(answer('bridge', 'term', '')).toBe('incorrect')
+    expect(answer('dog', 'term', 'cây cầu')).toBe('incorrect')
+  })
+
+  it('accepts the reading of the other card, not a mix of the two', () => {
+    expect(answer('big', 'definition', '巨大')).toBe('correct')
+    expect(answer('big', 'definition', 'きょだい')).toBe('correct')
+    expect(answer('big', 'definition', 'いぬ')).toBe('incorrect')
   })
 })

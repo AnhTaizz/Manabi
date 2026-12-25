@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import clsx from 'clsx'
 import { t } from '../../i18n/vi'
-import { KANJI, type Grade } from '../../lib/grade'
+import { grade, KANJI, type Grade } from '../../lib/grade'
 import { Button } from '../ui/Button'
 
 interface WrittenAnswerProps {
@@ -105,8 +105,11 @@ export function WrittenAnswer({
           role="status"
         >
           <p className={clsx('text-sm font-bold', tone?.text)}>{tone?.label}</p>
-          {/* Right in kana still shows the kanji. */}
-          {(result.grade !== 'correct' || (KANJI.test(result.expected) && !KANJI.test(value))) && (
+          {/* Right in kana still shows the kanji, and right for another card with
+              the same prompt shows what this one says. */}
+          {(result.grade !== 'correct' ||
+            (KANJI.test(result.expected) && !KANJI.test(value)) ||
+            grade(value, result.expected, false, { lang }) === 'incorrect') && (
             <p lang={lang} className="mt-1 text-lg font-semibold">{result.expected}</p>
           )}
           {reading}
