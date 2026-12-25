@@ -4,7 +4,7 @@ import { Page } from '../components/layout/AppShell'
 import { MathText } from '../components/MathText'
 import { TopicProgress } from '../components/TopicProgress'
 import { Button, ButtonLink, IconButton } from '../components/ui/Button'
-import { Input, Textarea } from '../components/ui/Input'
+import { Input, Select, Textarea } from '../components/ui/Input'
 import { Menu } from '../components/ui/Menu'
 import { Modal } from '../components/ui/Modal'
 import { ProgressBar } from '../components/ui/Progress'
@@ -193,11 +193,11 @@ export default function BankDetail() {
     if (!editingQ) return
     const cleanOpts = qOptions.filter((o) => o.content.trim() !== '')
     if (!qPrompt.trim()) {
-      setQError('Hãy nhập nội dung câu hỏi.')
+      setQError(t.banks.promptMissing)
       return
     }
     if (cleanOpts.length < 2) {
-      setQError('Cần ít nhất 2 phương án có nội dung.')
+      setQError(t.banks.optionsMissing)
       return
     }
     const validCorrect = qCorrect.filter((cid) => cleanOpts.some((o) => o.id === cid))
@@ -206,7 +206,7 @@ export default function BankDetail() {
       return
     }
     if ((qType === 'single_choice' || qType === 'true_false') && validCorrect.length > 1) {
-      setQError('Câu chọn 1 đáp án chỉ được có 1 đáp án đúng.')
+      setQError(t.banks.onlyOneCorrect)
       return
     }
     await upsertQuestion(bank.id, {
@@ -265,7 +265,7 @@ export default function BankDetail() {
               {t.banks.badge}
             </span>
             {bank.subject && (
-              <span className="text-xs font-semibold text-[var(--oq-text-soft)]">
+              <span className="min-w-0 text-xs font-semibold wrap-anywhere text-[var(--oq-text-soft)]">
                 {bank.subject}
               </span>
             )}
@@ -274,25 +274,25 @@ export default function BankDetail() {
             {bank.title}
           </h1>
           {bank.description && (
-            <p className="mt-2 max-w-2xl text-sm text-[var(--oq-text-soft)]">{bank.description}</p>
+            <p className="mt-2 max-w-2xl text-sm wrap-anywhere text-[var(--oq-text-soft)]">{bank.description}</p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-[var(--oq-text-faint)]">
             <span>{t.banks.questionsCount(questions.length)}</span>
             {stats.ungradable > 0 && (
               <span className="text-lemon-ink">
-                {stats.ungradable} câu chưa có đáp án (không chấm điểm)
+                {t.banks.ungradableCount(stats.ungradable)}
               </span>
             )}
             {folders.length > 0 && (
               <label className="flex items-center text-[var(--oq-text-soft)]">
                 {t.set.folder}
-                <select
+                <Select
                   value={bank.folderId ?? ''}
                   onChange={async (e) => {
                     await moveBankToFolder(bank.id, e.target.value || undefined)
                     refreshBank()
                   }}
-                  className="ml-2 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2 py-1 text-xs font-semibold text-[var(--oq-text)]"
+                  className="ml-2 min-h-10 max-w-56 !px-2 !py-1 pointer-fine:min-h-0 pointer-fine:!text-xs"
                 >
                   <option value="">{t.set.noFolder}</option>
                   {folders.map((f) => (
@@ -300,7 +300,7 @@ export default function BankDetail() {
                       {f.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
           </div>
@@ -495,7 +495,7 @@ export default function BankDetail() {
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">
-            Danh sách câu hỏi ({filtered.length})
+            {t.banks.listTitle(filtered.length)}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -524,14 +524,14 @@ export default function BankDetail() {
             className="max-w-sm !py-2"
           />
           {chapters.length > 0 && (
-            <select
-              aria-label="Lọc theo chương"
+            <Select
+              aria-label={t.banks.filterByChapter}
               value={chapter}
               onChange={(e) => {
                 setChapter(e.target.value)
                 setPage(0)
               }}
-              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold text-[var(--oq-text)]"
+              className="max-w-sm !py-2"
             >
               <option value="">{t.banks.allChapters}</option>
               {chapters.map((c) => (
@@ -539,7 +539,7 @@ export default function BankDetail() {
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </div>
 
@@ -548,7 +548,7 @@ export default function BankDetail() {
             role="status"
             className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-2.5 text-sm"
           >
-            <span>Đã xóa câu #{lastDeleted.question.originalIndex}.</span>
+            <span>{t.banks.deletedQuestion(lastDeleted.question.originalIndex)}</span>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => void handleUndoDelete()}>
                 {t.common.undo}
@@ -571,8 +571,8 @@ export default function BankDetail() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--oq-text-soft)]">
-                      <span>Câu {q.originalIndex}</span>
-                      {q.chapter && <span>· {q.chapter}</span>}
+                      <span>{t.banks.questionNumber(q.originalIndex)}</span>
+                      {q.chapter && <span className="min-w-0 wrap-anywhere">· {q.chapter}</span>}
                       {q.type !== 'single_choice' && (
                         <span className="rounded bg-indigo-soft px-1.5 py-0.5 text-indigo-ink">
                           {t.banks.questionType(q.type)}
@@ -592,11 +592,11 @@ export default function BankDetail() {
                     <Button variant="ghost" size="sm" onClick={() => toggleReveal(q.id)}>
                       {revealed ? t.banks.hideAnswers : t.banks.showAnswers}
                     </Button>
-                    <IconButton label={`Sửa câu ${q.originalIndex}`} size="sm" onClick={() => openQuestionModal(q)}>
+                    <IconButton label={t.banks.editQuestion(q.originalIndex)} size="sm" onClick={() => openQuestionModal(q)}>
                       <IconEdit width={16} height={16} />
                     </IconButton>
                     <IconButton
-                      label={`Xóa câu ${q.originalIndex}`}
+                      label={t.banks.deleteQuestion(q.originalIndex)}
                       size="sm"
                       onClick={() => void handleDeleteQuestion(q.id)}
                     >
@@ -645,10 +645,10 @@ export default function BankDetail() {
               disabled={safePage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
             >
-              Trang trước
+              {t.banks.prevPage}
             </Button>
             <span className="text-sm font-semibold tabular-nums">
-              Trang {safePage + 1} / {totalPages}
+              {t.banks.pageOf(safePage + 1, totalPages)}
             </span>
             <Button
               variant="secondary"
@@ -656,7 +656,7 @@ export default function BankDetail() {
               disabled={safePage >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             >
-              Trang sau
+              {t.banks.nextPage}
             </Button>
           </div>
         )}
@@ -690,23 +690,23 @@ export default function BankDetail() {
       >
         <div className="space-y-4">
           <Input
-            aria-label="Tên ngân hàng đề"
+            aria-label={t.banks.metaTitle}
             value={metaTitle}
             onChange={(e) => setMetaTitle(e.target.value)}
-            placeholder="Tên ngân hàng đề"
+            placeholder={t.banks.metaTitle}
           />
           <Input
-            aria-label="Môn học"
+            aria-label={t.banks.metaSubject}
             value={metaSubject}
             onChange={(e) => setMetaSubject(e.target.value)}
-            placeholder="Môn học"
+            placeholder={t.banks.metaSubject}
           />
           <Textarea
             rows={2}
-            aria-label="Mô tả"
+            aria-label={t.banks.metaDescription}
             value={metaDesc}
             onChange={(e) => setMetaDesc(e.target.value)}
-            placeholder="Mô tả"
+            placeholder={t.banks.metaDescription}
           />
         </div>
       </Modal>
@@ -715,7 +715,7 @@ export default function BankDetail() {
       <Modal
         open={editingQ !== null}
         onClose={() => setEditingQ(null)}
-        title={editingQ ? `Câu ${editingQ.originalIndex}` : t.banks.addQuestion}
+        title={editingQ ? t.banks.questionNumber(editingQ.originalIndex) : t.banks.addQuestion}
         width="max-w-2xl"
         footer={
           <>
@@ -733,34 +733,36 @@ export default function BankDetail() {
             </p>
           )}
           <div className="flex flex-wrap gap-3">
-            <select
-              aria-label="Loại câu hỏi"
+            <Select
+              aria-label={t.banks.questionTypeLabel}
               value={qType}
               onChange={(e) => setQType(e.target.value as QuestionType)}
-              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold"
+              className="max-w-44 !py-2"
             >
-              <option value="single_choice">Một đáp án</option>
-              <option value="multiple_choice">Nhiều đáp án</option>
-              <option value="true_false">Đúng / Sai</option>
-            </select>
+              {(['single_choice', 'multiple_choice', 'true_false'] as const).map((type) => (
+                <option key={type} value={type}>
+                  {t.banks.questionType(type)}
+                </option>
+              ))}
+            </Select>
             <Input
-              aria-label="Chương"
+              aria-label={t.banks.chapter}
               value={qChapter}
               onChange={(e) => setQChapter(e.target.value)}
-              placeholder="Chương (không bắt buộc)"
+              placeholder={t.banks.chapterOptional}
               className="flex-1 !py-2"
             />
           </div>
           <Textarea
             rows={3}
-            aria-label="Nội dung câu hỏi"
+            aria-label={t.banks.prompt}
             value={qPrompt}
             onChange={(e) => setQPrompt(e.target.value)}
-            placeholder="Nội dung câu hỏi (hỗ trợ KaTeX $...$)"
+            placeholder={t.banks.promptPlaceholder}
           />
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
-              Các phương án (tích chọn đáp án đúng)
+              {t.banks.optionsTitle}
             </p>
             {qOptions.map((opt, idx) => {
               const checked = qCorrect.includes(opt.id)
@@ -769,7 +771,7 @@ export default function BankDetail() {
                   <input
                     type={qType === 'multiple_choice' ? 'checkbox' : 'radio'}
                     name="correct-opt"
-                    aria-label={`Đáp án đúng phương án ${idx + 1}`}
+                    aria-label={t.banks.optionIsCorrect(idx + 1)}
                     checked={checked}
                     onChange={() => {
                       if (qType === 'multiple_choice') {
@@ -784,14 +786,14 @@ export default function BankDetail() {
                     }}
                   />
                   <Input
-                    aria-label={`Phương án ${idx + 1}`}
+                    aria-label={t.banks.option(idx + 1)}
                     value={opt.content}
                     onChange={(e) =>
                       setQOptions((prev) =>
                         prev.map((o) => (o.id === opt.id ? { ...o, content: e.target.value } : o)),
                       )
                     }
-                    placeholder={`Phương án ${String.fromCharCode(65 + idx)}`}
+                    placeholder={t.banks.option(String.fromCharCode(65 + idx))}
                     className="!py-2"
                   />
                 </div>
@@ -804,15 +806,15 @@ export default function BankDetail() {
                 setQOptions((prev) => [...prev, { id: `opt-${prev.length}-${newId().slice(0, 3)}`, content: '' }])
               }
             >
-              + Thêm phương án
+              {t.banks.addOption}
             </Button>
           </div>
           <Textarea
             rows={2}
-            aria-label="Lời giải"
+            aria-label={t.banks.explanation}
             value={qExplanation}
             onChange={(e) => setQExplanation(e.target.value)}
-            placeholder="Lời giải (không bắt buộc)"
+            placeholder={t.banks.explanationOptional}
           />
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -820,7 +822,7 @@ export default function BankDetail() {
               checked={qLockOrder}
               onChange={(e) => setQLockOrder(e.target.checked)}
             />
-            Khóa thứ tự phương án khi đảo đề
+            {t.banks.lockOrder}
           </label>
         </div>
       </Modal>
@@ -842,13 +844,13 @@ export default function BankDetail() {
                 navigate('/library')
               }}
             >
-              Xóa ngân hàng đề
+              {t.banks.deleteBank}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Xóa vĩnh viễn “{bank.title}” cùng toàn bộ câu hỏi và lịch sử làm bài?
+          {t.banks.deleteBankBody(bank.title)}
         </p>
       </Modal>
 
@@ -872,13 +874,13 @@ export default function BankDetail() {
                 refreshActive()
               }}
             >
-              Đặt lại
+              {t.banks.resetAction}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Xóa toàn bộ tiến độ luyện tập và lịch sử thi thử của “{bank.title}”? Câu hỏi vẫn giữ nguyên.
+          {t.banks.resetBody(bank.title)}
         </p>
       </Modal>
     </Page>

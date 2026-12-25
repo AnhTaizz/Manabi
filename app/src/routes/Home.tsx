@@ -100,11 +100,11 @@ export default function Home() {
                 to={`/bank/${bank.id}`}
                 className="flex flex-col justify-between rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
               >
-                <div>
+                <div className="min-w-0">
                   <span className="rounded bg-indigo-soft px-2 py-0.5 text-[11px] font-bold text-indigo-ink">
                     {t.banks.badge}
                   </span>
-                  <h3 className="mt-2 line-clamp-2 text-base font-bold">{bank.title}</h3>
+                  <h3 className="mt-2 line-clamp-2 text-base font-bold wrap-anywhere">{bank.title}</h3>
                 </div>
                 <p className="mt-3 text-xs font-semibold text-[var(--oq-text-faint)]">
                   {t.banks.questionsCount(bank.questionCount)}

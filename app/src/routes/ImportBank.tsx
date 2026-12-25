@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { MathText } from '../components/MathText'
 import { Button } from '../components/ui/Button'
-import { Input, Textarea } from '../components/ui/Input'
+import { Input, Select, Textarea } from '../components/ui/Input'
 import { Segmented } from '../components/ui/Toggle'
 import { useAsync } from '../hooks/useAsync'
 import { listFolders } from '../store/sets'
@@ -322,10 +322,10 @@ export default function ImportBank() {
                 <div className="sm:col-span-3">
                   <label className="text-xs font-semibold text-[var(--oq-text-soft)]">
                     Thư mục
-                    <select
+                    <Select
                       value={folderId}
                       onChange={(e) => setFolderId(e.target.value)}
-                      className="ml-2 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2.5 py-1.5 text-sm font-semibold text-[var(--oq-text)]"
+                      className="mt-1 !py-2"
                     >
                       <option value="">Chưa xếp thư mục</option>
                       {folders.map((f) => (
@@ -333,7 +333,7 @@ export default function ImportBank() {
                           {f.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 </div>
               )}
@@ -466,8 +466,8 @@ export default function ImportBank() {
                         <span className="font-bold">
                           Câu {q.originalIndex} · <code>{q.id}</code> · {t.banks.questionType(q.type)}
                         </span>
-                        <span className="flex flex-wrap items-center gap-2">
-                          {q.chapter && <span>{q.chapter}</span>}
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          {q.chapter && <span className="min-w-0 wrap-anywhere">{q.chapter}</span>}
                           {q.correctOptionIds.length === 0 && (
                             <span className="font-semibold text-lemon-ink">Chưa có đáp án</span>
                           )}

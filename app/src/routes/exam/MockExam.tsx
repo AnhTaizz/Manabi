@@ -222,7 +222,7 @@ export default function MockExam() {
       shuffleOptions,
     })
     if (snapshots.length === 0) {
-      setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
+      setSetupError(t.exam.noMatch)
       return
     }
     autoSubmittedRef.current = false
@@ -246,7 +246,7 @@ export default function MockExam() {
       if (err instanceof ActiveSessionError) {
         setPendingActive(err.active)
       } else {
-        setSetupError(err instanceof Error ? err.message : 'Không thể bắt đầu bài thi thử.')
+        setSetupError(err instanceof Error ? err.message : t.exam.examFailed)
       }
     }
   }
@@ -345,7 +345,7 @@ export default function MockExam() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="exam-count" className="mb-1 block text-sm font-semibold">
-                    {t.exam.questionCount} (0 = tất cả)
+                    {t.exam.questionCount}
                   </label>
                   <NumberInput
                     id="exam-count"
@@ -468,7 +468,7 @@ export default function MockExam() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--oq-text-soft)]">
                   <span className="font-bold">
-                    Câu {session.currentIndex + 1} / {session.questions.length}
+                    {t.exam.position(session.currentIndex + 1, session.questions.length)}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <Button
@@ -593,10 +593,10 @@ export default function MockExam() {
               {/* Question palette (desktop sidebar) */}
               <aside className="hidden rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-4 lg:block">
                 <p className="text-sm font-bold">
-                  Danh sách câu ({answeredCount}/{session.questions.length})
+                  {t.exam.questionListToggle(answeredCount, session.questions.length)}
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--oq-text-soft)]">
-                  Chưa làm: {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
+                  {t.exam.listCounts(unansweredCount, session.flaggedIds.length)}
                 </p>
                 <div className="mt-3 grid max-h-[340px] grid-cols-5 gap-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
                   {session.questions.map((q, idx) => {
@@ -608,7 +608,7 @@ export default function MockExam() {
                         key={q.questionId}
                         type="button"
                         disabled={locked}
-                        aria-label={`Câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
+                        aria-label={t.exam.questionLabel(idx + 1, done, flagged)}
                         onClick={() => jumpToQuestion(idx)}
                         className={
                           'h-9 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
@@ -643,7 +643,7 @@ export default function MockExam() {
                     disabled={Boolean(submittedElsewhere || sessionGone)}
                     onClick={() => setConfirmAbandon(true)}
                   >
-                    Hủy bài thi này
+                    {t.exam.cancelThisExam}
                   </Button>
                 </div>
               </aside>
@@ -655,13 +655,13 @@ export default function MockExam() {
       <Modal
         open={mobilePaletteOpen && session !== null}
         onClose={closeMobilePalette}
-        title={session ? `Danh sách câu (${answeredCount}/${session.questions.length})` : 'Danh sách câu'}
+        title={t.exam.questionListToggle(answeredCount, session?.questions.length ?? 0)}
       >
         {session && (
           <div className="space-y-3">
             <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
-              Câu hiện tại: {session.currentIndex + 1}/{session.questions.length} · Chưa làm:{' '}
-              {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
+              {t.exam.currentPosition(session.currentIndex + 1, session.questions.length)} ·{' '}
+              {t.exam.listCounts(unansweredCount, session.flaggedIds.length)}
             </p>
             <div className="grid grid-cols-5 gap-1.5">
               {session.questions.map((q, idx) => {
@@ -673,7 +673,7 @@ export default function MockExam() {
                     key={q.questionId}
                     type="button"
                     disabled={locked}
-                    aria-label={`Chuyển tới câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
+                    aria-label={t.exam.jumpLabel(idx + 1, done, flagged)}
                     onClick={() => jumpToQuestion(idx, true)}
                     className={
                       'h-10 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
@@ -722,7 +722,7 @@ export default function MockExam() {
       <Modal
         open={confirmAbandon}
         onClose={() => setConfirmAbandon(false)}
-        title="Hủy bài thi đang làm?"
+        title={t.exam.cancelExamTitle}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmAbandon(false)}>
@@ -736,13 +736,13 @@ export default function MockExam() {
                 resetSession(null)
               }}
             >
-              Hủy bài thi
+              {t.exam.cancelExam}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Toàn bộ câu trả lời trong phiên thi này sẽ bị xóa và không lưu kết quả.
+          {t.exam.cancelExamBody}
         </p>
       </Modal>
 

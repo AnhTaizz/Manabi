@@ -95,7 +95,7 @@ export default function Practice() {
         })
         if (snapshots.length === 0) {
           if (found) resetSession(found)
-          else setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
+          else setSetupError(t.exam.noMatch)
           setCheckedExisting(true)
           return
         }
@@ -172,7 +172,7 @@ export default function Practice() {
       shuffleOptions,
     })
     if (snapshots.length === 0) {
-      setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
+      setSetupError(t.exam.noMatch)
       return
     }
     try {
@@ -192,7 +192,7 @@ export default function Practice() {
       if (err instanceof ActiveSessionError) {
         setPendingActive(err.active)
       } else {
-        setSetupError(err instanceof Error ? err.message : 'Không thể bắt đầu phiên luyện tập.')
+        setSetupError(err instanceof Error ? err.message : t.exam.practiceFailed)
       }
     }
   }
@@ -353,7 +353,7 @@ export default function Practice() {
             size="sm"
             onClick={() => setConfirmAbandon(true)}
           >
-            Làm phiên mới
+            {t.exam.newPractice}
           </Button>
         )
       }
@@ -372,7 +372,7 @@ export default function Practice() {
 
               <div>
                 <label htmlFor="practice-count" className="mb-1 block text-sm font-semibold">
-                  {t.exam.questionCount} (0 = tất cả)
+                  {t.exam.questionCount}
                 </label>
                 <NumberInput
                   id="practice-count"
@@ -479,8 +479,8 @@ export default function Practice() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--oq-text-soft)]">
                 <span className="font-bold">
-                  Câu {session.currentIndex + 1} / {session.questions.length}
-                  <span className="ml-2 font-normal text-xs">(gốc #{current.originalIndex})</span>
+                  {t.exam.position(session.currentIndex + 1, session.questions.length)}
+                  <span className="ml-2 font-normal text-xs">{t.exam.sourceNumber(current.originalIndex)}</span>
                 </span>
                 <Button variant={isFlagged ? 'secondary' : 'ghost'} size="sm" disabled={locked} onClick={toggleFlag}>
                   {isFlagged ? t.exam.unflag : t.exam.flag}
@@ -590,7 +590,7 @@ export default function Practice() {
       <Modal
         open={confirmAbandon}
         onClose={() => setConfirmAbandon(false)}
-        title="Bắt đầu phiên luyện tập mới?"
+        title={t.exam.newPracticeTitle}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmAbandon(false)}>
@@ -604,13 +604,13 @@ export default function Practice() {
                 resetSession(null)
               }}
             >
-              Bỏ phiên hiện tại
+              {t.exam.dropPractice}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Các câu trả lời trong phiên luyện tập đang làm dở sẽ bị xóa.
+          {t.exam.newPracticeBody}
         </p>
       </Modal>
 
