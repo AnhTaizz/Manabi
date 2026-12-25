@@ -9,7 +9,7 @@ Mỗi đợt làm một mốc. Các mốc sau MNB-001 là dự kiến và có th
 | MNB-003 | Thiết kế dữ liệu Question và Flashcard, nhập ngân hàng đề JSON/CSV/TSV (đã merge `main`) | SK-004 |
 | MNB-004 | Luyện trắc nghiệm đề gốc, thi thử, đồng hồ, autosave, phục hồi phiên, làm lại câu sai, KaTeX (đã merge `main`) | SK-004 |
 | MNB-005 | Danh sách câu cần ôn, lọc kết hợp, thống kê theo chương và môn (đã merge `main`) | SK-005 |
-| MNB-006 | Chấm theo ngôn ngữ, ô cách đọc, phương án không trùng, báo thiếu giọng đọc (xong ở nhánh `feat/mnb-006-english-japanese`, chờ chủ dự án duyệt) | |
+| MNB-006 | Chấm theo ngôn ngữ, ô cách đọc, phương án không trùng, báo thiếu giọng đọc (đã merge `main`) | |
 | MNB-007 | Ôn tập ngắt quãng, cải thiện theo quá trình sử dụng thực tế | |
 
 ## Điều kiện nghiệm thu đã biết

@@ -1,6 +1,6 @@
 # Trạng thái Manabi
 
-**MNB-006 (chấm theo ngôn ngữ, ô cách đọc, giọng đọc) đã xong trên nhánh `feat/mnb-006-english-japanese`, chờ chủ dự án duyệt.** Chưa push, chưa merge, chưa deploy. MNB-005 đã merge vào `main` (`58a999a`, PR #3). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-007 (ôn tập ngắt quãng) đang làm trên nhánh `feat/mnb-007-spaced-review`.** MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## MNB-006, ngày 2026-12-25
 
