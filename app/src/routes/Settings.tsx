@@ -4,7 +4,7 @@ import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { Segmented, Toggle } from '../components/ui/Toggle'
 import { useSettings } from '../store/useSettings'
-import { importBackup, wipeLibrary } from '../lib/backup'
+import { importBackup, inspectBackup, wipeLibrary, type RestoreImpact } from '../lib/backup'
 import { backupLibrary } from '../store/backup'
 import { daysSinceBackup, describeLastBackup } from '../lib/backupReminder'
 import {
@@ -37,9 +37,18 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function SettingsPage() {
-  const { settings, update } = useSettings()
+  const { settings, update, load } = useSettings()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string; issues?: string[] } | null>(null)
+  const [pendingRestore, setPendingRestore] = useState<{
+    json: string
+    allowPartial: boolean
+    impact: RestoreImpact
+  } | null>(null)
+  const [pendingPartial, setPendingPartial] = useState<{
+    json: string
+    impact: RestoreImpact
+  } | null>(null)
   const [confirmWipe, setConfirmWipe] = useState(false)
   const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [folder, setFolder] = useState<FolderStatus | null>(null)
@@ -58,15 +67,48 @@ export default function SettingsPage() {
     }
   }, [])
 
+  const executeRestore = async (json: string, allowPartial = false) => {
+    setMessage(null)
+    setPendingRestore(null)
+    setPendingPartial(null)
+    try {
+      const result = await importBackup(json, { allowPartial })
+      setMessage(
+        result.ok
+          ? { tone: 'ok', text: t.settings.restored(result.sets, result.banks, result.skipped) }
+          : { tone: 'bad', text: result.error, issues: result.issues },
+      )
+      if (result.ok) await load()
+    } catch {
+      setMessage({ tone: 'bad', text: t.backup.failed })
+    }
+  }
+
   const onFile = async (file: File | undefined) => {
     if (!file) return
-    const result = await importBackup(await file.text())
-    setMessage(
-      result.ok
-        ? { tone: 'ok', text: t.settings.restored(result.sets) }
-        : { tone: 'bad', text: result.error },
-    )
-    if (fileRef.current) fileRef.current.value = ''
+    setMessage(null)
+    setPendingRestore(null)
+    setPendingPartial(null)
+    try {
+      const json = await file.text()
+      const inspection = await inspectBackup(json)
+      if (!inspection.ok) {
+        setMessage({ tone: 'bad', text: inspection.error, issues: inspection.issues })
+        if (inspection.canPartialRecover && inspection.partialImpact) {
+          setPendingPartial({ json, impact: inspection.partialImpact })
+        }
+        return
+      }
+      if (inspection.replacingSets > 0 || inspection.replacingBanks.length > 0) {
+        setPendingRestore({ json, allowPartial: false, impact: inspection })
+        return
+      }
+      await executeRestore(json, false)
+    } catch {
+      setMessage({ tone: 'bad', text: t.backup.failed })
+    } finally {
+      if (fileRef.current) fileRef.current.value = ''
+    }
   }
 
   return (
@@ -233,7 +275,7 @@ export default function SettingsPage() {
           </div>
 
       {message && (
-        <p
+        <div
           role="status"
           className={
             'my-4 rounded-lg px-4 py-3 text-sm font-semibold ' +
@@ -242,9 +284,103 @@ export default function SettingsPage() {
               : 'bg-coral-soft text-coral-ink')
           }
         >
-          {message.text}
-        </p>
+          <p>{message.text}</p>
+          {message.issues && message.issues.filter((i) => i !== message.text).length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs font-normal">
+              {message.issues
+                .filter((i) => i !== message.text)
+                .slice(0, 5)
+                .map((issue, idx) => (
+                  <li key={idx}>{issue}</li>
+                ))}
+            </ul>
+          )}
+          {pendingPartial && (
+            <div className="mt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  if (
+                    pendingPartial.impact.replacingSets > 0 ||
+                    pendingPartial.impact.replacingBanks.length > 0
+                  ) {
+                    setPendingRestore({
+                      json: pendingPartial.json,
+                      allowPartial: true,
+                      impact: pendingPartial.impact,
+                    })
+                  } else {
+                    void executeRestore(pendingPartial.json, true)
+                  }
+                }}
+              >
+                {t.backup.partialRecoverAction}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
+
+      <Modal
+        open={pendingRestore !== null}
+        onClose={() => setPendingRestore(null)}
+        title={t.backup.confirmRestoreTitle}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPendingRestore(null)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() =>
+                pendingRestore && void executeRestore(pendingRestore.json, pendingRestore.allowPartial)
+              }
+            >
+              {t.backup.confirmRestoreAction}
+            </Button>
+          </>
+        }
+      >
+        {pendingRestore && (
+          <div className="space-y-3 text-sm text-[var(--oq-text-soft)]">
+            {pendingRestore.allowPartial && pendingRestore.impact.skippedBanks.length > 0 && (
+              <p className="rounded-lg bg-lemon-soft px-3 py-2 text-xs font-semibold text-lemon-ink">
+                Ngân hàng bị hỏng sẽ được bỏ qua và giữ nguyên trên máy:{' '}
+                {pendingRestore.impact.skippedBanks.join(', ')}.
+              </p>
+            )}
+            <p>
+              Bản sao lưu sẽ thay thế{' '}
+              <strong>{pendingRestore.impact.replacingSets} bộ thẻ</strong> và{' '}
+              <strong>{pendingRestore.impact.replacingBanks.length} ngân hàng đề</strong> đang có
+              trên thiết bị này.
+            </p>
+            {pendingRestore.impact.replacingSetDetails.length > 0 && (
+              <ul className="list-disc space-y-1 pl-5 text-xs">
+                {pendingRestore.impact.replacingSetDetails.map((s) => (
+                  <li key={s.id}>
+                    Bộ thẻ <strong>{s.title}</strong>: hiện có {s.existingCount} thẻ → bản sao lưu có{' '}
+                    {s.incomingCount} thẻ
+                    {s.isOlder && ' (cũ hơn bản hiện tại trên máy)'}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pendingRestore.impact.replacingBanks.length > 0 && (
+              <ul className="list-disc space-y-1 pl-5 text-xs">
+                {pendingRestore.impact.replacingBanks.map((b) => (
+                  <li key={b.id}>
+                    Ngân hàng <strong>{b.title}</strong>: hiện có {b.existingCount} câu → bản sao lưu có{' '}
+                    {b.incomingCount} câu
+                    {b.isOlder && ' (cũ hơn bản hiện tại trên máy)'}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Modal>
 
           {storage && storage.durability !== 'unsupported' && (
             <div className="flex flex-wrap items-center justify-between gap-4 py-4">

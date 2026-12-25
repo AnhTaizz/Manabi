@@ -1,4 +1,5 @@
 @import './fonts.css';
+@import 'katex/dist/katex.min.css';
 @import 'tailwindcss';
 
 /* A phone held sideways, or a page squeezed by the on-screen keyboard. */
@@ -303,4 +304,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/*
+ * Fractions and matrices cannot wrap. The line that holds such a formula
+ * scrolls sideways by itself; an inline span would ignore `overflow`.
+ */
+:has(> .oq-math .katex) {
+  overflow-x: auto;
+  overflow-y: hidden;
 }

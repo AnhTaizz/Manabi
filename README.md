@@ -21,7 +21,12 @@ Cần Node.js 24 kèm npm (nên dùng 24.15 trở lên). Lần đầu cần Inte
 
 Danh sách từ ChatGPT hoặc Claude cũng dán được vào ô này. Nếu đó là bảng hoặc danh sách đánh số, chọn **Chuyển thành thẻ** để bỏ ký hiệu thừa.
 
-Đề trắc nghiệm A–D chưa nhập được. samples/exam.json là dữ liệu nghiệm thu cho MNB-003 và MNB-004, không phải bản sao lưu.
+## Ôn thi với Ngân hàng đề (MNB-003 / MNB-004)
+
+1. Mở **Thư viện** → chọn **Nhập ngân hàng đề** (`/banks/import`).
+2. Chọn hoặc dán `samples/exam.json`, `samples/question-bank-v1.json`, `samples/question-bank-v1.csv` hoặc `samples/question-bank-v1.tsv`.
+3. Kiểm tra xem trước rồi chọn **Lưu ngân hàng**.
+4. Chọn **Luyện tập** (xem đáp án và lời giải từng câu) hoặc **Thi thử** (đồng hồ đếm ngược, tự lưu vào IndexedDB, làm lại câu sai). Xem thêm [docs/IMPORT_GUIDE_VI.md](docs/IMPORT_GUIDE_VI.md) và [docs/QUESTION_SCHEMA.md](docs/QUESTION_SCHEMA.md).
 
 Dữ liệu học gắn với profile trình duyệt và địa chỉ đang dùng, nên hãy mở cùng một trình duyệt và địa chỉ mỗi lần. Tải tệp sao lưu trong **Cài đặt** trước khi xóa dữ liệu trình duyệt. Tệp sao lưu từ bản OpenQuiz cũ vẫn khôi phục được. Git không chứa tiến độ học.
 

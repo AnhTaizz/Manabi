@@ -1,51 +1,78 @@
 # Trạng thái Manabi
 
-**MNB-002.1 đã hoàn tất trên nhánh `feat/mnb-002-manabi-localization`, sẵn sàng để chủ dự án duyệt trước khi merge.** Chưa push, chưa merge, chưa bắt đầu MNB-003. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**Campaign 01 (MNB-003 + MNB-004: Question Bank & Exam Engine) — đã kiểm tra độc lập lần cuối (Campaign 01.1) trên nhánh `feat/mnb-003-004-question-bank-exam`, trạng thái `READY_FOR_OWNER_REVIEW`.** Đã mở PR #2, chờ chủ dự án duyệt merge; chưa deploy. MNB-002.1 đã merge vào `main` (`2111882`, PR #1). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## MNB-002.1: ổn định UX, hiệu năng dữ liệu lớn và nghiệm thu cuối
+## Campaign 01.1: kiểm tra độc lập lần cuối, ngày 2026-12-25
 
-Đợt này gồm phần triển khai FIX-01 đến FIX-07 (do Claude Code thực hiện) và phần tiếp quản xác minh, điều tra hiệu năng trang Thống kê, tối ưu truy vấn IndexedDB, review UX độc lập và đóng gói nghiệm thu (do Gemini Neon Orchestrator thực hiện trong MNB-002.1-R1).
+Mốc kiểm tra là `350cb8e` (sau Closeout). Tại mốc đó 330/330 unit test đều đạt, nhưng vẫn còn 18 lỗi: 0 Critical, 0 High, 11 Medium, 7 Low. Cả 18 đã sửa. 15 lỗi có test hoặc phép đo hỏng trước khi sửa; 3 lỗi Low (đánh dấu *) chỉ xác nhận bằng cách đọc mã.
 
-- **FIX-01:** Chặn bấm đúp nút Thoát mở nhầm Tạo bộ thẻ ở cả 7 chế độ học (`app/src/lib/repeatClick.ts`, `useExitStudy.ts`, `ModeChrome.tsx`), kiểm chứng chuột và cảm ứng 0/28 lỗi.
-- **FIX-02:** Nhấn Back khi mở hộp Nhập dữ liệu sẽ đóng hộp thoại trước; giữ nội dung, tùy chọn và trạng thái hoàn tác theo từng bộ thẻ qua Back/Forward/Escape/tải lại (`ImportModal.tsx`, `EditSet.tsx`, `draft.ts`).
-- **FIX-03:** Hoàn tác xóa thẻ trong trình soạn (`EditSet.tsx`, `draft.ts`), khôi phục nguyên vẹn nội dung, vị trí, ID, gắn sao và hỗ trợ xóa nhiều thẻ liên tiếp; đồng thời giữ nguyên xuống dòng cho thẻ nhiều dòng (`Input.tsx`).
-- **FIX-04:** Xác định nguyên nhân ảnh MNB-002 hiện `en-US` ở định nghĩa bộ tiếng Nhật (do fixture `.local/mnb002/lib.mjs` và bộ đoán cũ chỉ xem thuật ngữ tiếng Nhật). Bổ sung `app/src/lib/language.ts`, giữ lựa chọn thủ công qua `Draft.chosen`, chỉ gợi ý không tự ghi đè cho bộ cũ, chuẩn hóa mã giọng `ja_JP` → `ja-jp` trong `tts.ts`.
-- **FIX-05:** Thu gọn giải thích “Đã thuộc” vào nút thông tin có `aria-expanded`/`aria-controls` (giảm vị trí nút Thẻ ghi nhớ trên 390 px từ 421 px xuống 311 px); hiện thanh “Bài kiểm tra đang làm dở” kèm nút **Làm tiếp** khi trạng thái thực sự khôi phục được (`SetDetail.tsx`, `testSession.ts`).
-- **FIX-06:** Bảo toàn vị trí học trong Thẻ ghi nhớ khi bật/tắt Trộn thẻ hoặc bấm **Từ đầu** (hiện nút **Về thẻ N**, tương thích khóa vị trí cũ của MNB-002); bấm **Bổ sung** cuộn và focus thẳng tới trường thiếu đầu tiên (`Flashcards.tsx`, `place.ts`, `EditSet.tsx`).
-- **FIX-07:** Tinh chỉnh bố cục cho màn hình thấp và xoay ngang (`320x568`, `390x844`, `844x390`, `683x384`, `390x480`, `844x200`) với biến thể `short:`/`tiny:` (`index.css`, `Modal.tsx`, `ImportModal.tsx`, `FlipCard.tsx`, `Flashcards.tsx`).
-- **Hiệu năng 10.005 thẻ & trang Thống kê:** Loại bỏ 2 lần đọc thừa toàn bộ bảng `sets` (`db.sets.toArray()`) khi mở Trang chủ và chuyển trang (`AppShell.tsx` dùng `hasAnySets()`, `BackupBanner.tsx` dùng `getBackupSummary()` qua index `createdAt`), đổi nhóm tiến độ trong `Stats.tsx` từ O(S×P) sang `Map` O(P+M). Kết quả đo trên 100 bộ / 10.005 thẻ / 2.652 tiến độ: Trang chủ **424 ms**, Thư viện 100 bộ **446 ms**, Mở Thống kê **570 ms** (0 long task).
+**Phiên thi và luyện tập** (`useSessionSaver.ts`, `Practice.tsx`, `MockExam.tsx`, `Input.tsx`, `examEngine.ts`)
 
-## Kết quả kiểm tra ngày 2026-12-23
+- Medium: rời màn hình khi lần lưu trước chưa xong thì mất thao tác cuối. Chỉ tái hiện được khi IndexedDB ghi chậm.
+- Medium: hết giờ đúng lúc lần nộp tay gặp xung đột thì bài không tự nộp nữa cho đến khi tải lại trang.
+- Medium: phím tắt luyện tập vẫn chọn đáp án phía sau hộp thoại đang mở.
+- Medium: sau "Làm lại câu sai", bấm "Làm phiên mới" luôn báo không có câu hợp lệ.
+- Medium: luyện tập nộp lỗi mà không báo gì.
+- Medium: ô "Từ câu / Đến câu" tự đổi số trong lúc đang gõ.
+- Medium: phương án đang chọn chỉ thể hiện bằng màu, trình đọc màn hình không biết.
+- Low: thi thử không nói có câu bị bỏ ra; nộp tay lỗi lại báo "Hết giờ"; câu đã bỏ chọn vẫn tính là đã làm*; tạo phiên làm lại bị lỗi mà không báo*.
 
-Môi trường: Windows 11 Home, Node 24.13.0, npm 11.6.2, Chrome 159 (`CHROMIUM_PATH`), profile trình duyệt tạm.
+**Ngân hàng đề và nhập liệu** (`BankDetail.tsx`, `ImportBank.tsx`)
 
-| Kiểm tra | Kết quả |
-|---|---|
-| `npm.cmd run lint` | Đạt (0 cảnh báo, 0 lỗi, 120 tệp) |
-| `npm.cmd test -- --maxWorkers=4` | Đạt **251/251** trong **31** tệp (tăng +27 test so với 224 của MNB-002) |
-| `npm.cmd run build` | Đạt (`tsc -b && vite build`, 1.29s; JS chính 632,57 kB / gzip 195,63 kB) |
-| `node tools/verify.mjs --samples-only` | Đạt (english 8 thẻ, japanese 8 thẻ, exam.json 4 câu) |
-| `node tools/browser.mjs journey mobile persistence modes flows share` | Đạt **6/6** nhóm (`mobile` đạt 9/9 cấu hình điện thoại và màn thấp; lần chạy đầu `iPhone 12 landscape` lệch 3 px do animation mở modal, chạy lại đạt sạch) |
-| `node tools/sample-browser.mjs` | Đạt **16/16** thẻ sau khi tải lại và lật |
-| Tương thích MNB-002 → MNB-002.1 (`compat.mjs`) | Đạt 100%: 2 bộ, 16 thẻ, 1 thư mục, 11 tiến độ, 1 kỷ lục, bản nháp cũ và vị trí cũ đọc nguyên vẹn, sao lưu/khôi phục khớp hoàn toàn |
-| Dữ liệu lớn 100 bộ / 10.005 thẻ / 2.652 tiến độ | Đạt, 0 lỗi trang, 0 tràn ngang (1366 & 360), Thống kê median **570 ms** |
-| Independent UX Review (AI Design Toolkit, chỉ đọc) | 0 lỗi Critical, 0 lỗi High, 1 Medium (viewport cực thấp giả lập `844×200`), 2 Low |
+- Medium: câu hỏi mới tự đặt đáp án đúng là A; đáp án trỏ vào ô trống thì bị bỏ âm thầm.
+- Medium: chọn lại đúng tệp vừa sửa thì không có gì xảy ra.
+- Medium: trên điện thoại, nút "Lưu ngân hàng" nằm dưới thanh điều hướng, bấm vào sẽ sang "Thống kê".
+- Low: lịch sử chỉ mở được 5 lượt gần nhất; ô dán dữ liệu làm iPhone tự phóng to; đặt lại tiến độ xong vẫn hiện "Đang làm dở"*.
 
-**Chưa chạy:** điện thoại thật (iOS Safari, Android Chrome với bàn phím ảo và cử chỉ vuốt Back thật), trình đọc màn hình, bộ gõ IME tiếng Việt/Nhật thật.
+**Công thức** (`MathText.tsx`, `index.css`)
 
-**Lỗi môi trường:** jsdom cảnh báo cần Node 24.15+; không tải được Chromium của Playwright nên dùng Chrome có sẵn qua `CHROMIUM_PATH`.
+- Medium: phân số và ma trận dài làm trang ngân hàng và trang xem trước rộng hơn màn hình điện thoại khoảng 165–212 px. Giờ chúng cuộn ngang trong dòng của mình.
 
-**Lỗi sản phẩm còn lại:** không có lỗi mức Critical/High. Các mục Medium/Low và tồn đọng dài hạn nằm ở [docs/ROADMAP.md](docs/ROADMAP.md).
+**Test:** `audit.test.tsx` (12 test mới); `exam.mjs` so điểm chính xác thay vì khớp một phần ("0 / 10" từng khớp cả "10 / 10") và thêm một kịch bản 390 px; hai test trong `campaign01.closeout.test.tsx` từng hỏng vì quá 5 giây khi máy bận nên có hạn riêng 20 giây, assertion giữ nguyên.
 
-## Cách thử ngắn
+Kết quả trên commit mã `457965b`:
 
-1. Mở `http://127.0.0.1:5173` (hoặc nhấp đúp `START-WINDOWS.cmd`).
-2. Tạo bộ thẻ mới, mở **Nhập dữ liệu**, dán `samples/japanese.tsv` → kiểm tra tự chọn `Tiếng Nhật` / `Tiếng Việt`; nhấn Back khi đang mở hộp nhập để kiểm tra không mất nội dung.
-3. Trong trình soạn, xóa một thẻ rồi bấm **Hoàn tác** ở thanh nổi phía dưới.
-4. Vào trang bộ thẻ, bấm biểu tượng thông tin `(i)` cạnh thanh tiến độ để mở/đóng giải thích; làm dở 1 câu **Kiểm tra** rồi quay lại trang bộ thẻ để thấy nút **Làm tiếp**.
-5. Vào **Thẻ ghi nhớ**, đi tới thẻ thứ 3, bấm **Từ đầu** rồi bấm **Về thẻ 3** (sau >0,7 giây); thử bấm đúp nút **Thoát**.
+| Kiểm tra | Kết quả | Chi tiết |
+|---|---|---|
+| `npm.cmd run lint` | Đạt | 0 cảnh báo |
+| `npm.cmd test -- --maxWorkers=4` | Đạt | 342/342 test, 46 tệp |
+| `npm.cmd run build` (chạy riêng `tsc -b` và `vite build`) | Đạt | |
+| `node tools/verify.mjs --samples-only` | Đạt | 8, 8 thẻ và 4 câu |
+| `node tools/browser.mjs journey persistence modes flows share` | Đạt | |
+| `node tools/browser.mjs mobile` | Đạt khi chạy riêng | 2 lần liên tiếp đạt. Trước đó 2 lần hỏng: một lần quá 30 giây khi mở trang, một lần tiến trình trang của Chrome bị sập |
+| `node tools/sample-browser.mjs` | Đạt | 16/16 thẻ |
+| `node app/e2e/exam.mjs` | Đạt | 6/6 kịch bản |
+| Nâng cấp và quay lui database trên Chrome | Đạt | DB-01 đến DB-06 |
+| Phiên thi trên Chrome (F5, hai tab, hết giờ, chấm đề đã đảo) | Đạt | |
 
-## Các mốc trước
+**Chưa chạy:** iPhone và Android thật, trình đọc màn hình, phóng to 200%.
 
-- **MNB-002** (`7b42dfe`): Đổi nhận diện Manabi, Việt hóa toàn bộ, phông Be Vietnam Pro, bỏ trang giới thiệu, 224/224 unit test.
-- **MNB-001** (`9ca186c`): Khởi tạo repo từ OpenQuiz, xác minh baseline 193/193 unit test và 124/124 file gốc.
+**Môi trường:** Chrome trên máy này thỉnh thoảng sập hoặc treo khi chạy kiểm tra (gặp cả ở `350cb8e`), chưa rõ nguyên nhân.
+
+**Còn lại (Low):** đồng hồ thi dựa vào giờ của máy; F5 đúng khoảnh khắc bấm có thể mất đáp án đó (1 trong 38 lần thử ở `350cb8e`, 0 trong 66 lần ở các bản đã sửa); nhiều chuỗi giao diện của Campaign 01 còn ghi cứng trong component thay vì `vi.ts`; các ô chọn (select) cỡ chữ 14 px vẫn làm iPhone tự phóng to; tỷ lệ đúng ở trang kết quả dùng dấu chấm (3.3%) còn điểm dùng dấu phẩy.
+
+**Quay lui về `main`:** `main` mở và ghi được database v2, thẻ từ vựng giữ nguyên. Tuy vậy `main` không thấy ngân hàng đề: tệp sao lưu xuất từ `main` không có ngân hàng, và "xóa toàn bộ" ở `main` không xóa ngân hàng. Hãy xuất bản sao lưu ở bản mới trước khi quay lui.
+
+**Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Nhập `samples/question-bank-v1.json`, thi thử, tải lại trang giữa chừng, nộp bài, rồi "Làm lại câu sai".
+
+## Campaign 01 Closeout (CLOSE-01, CLOSE-02, CLOSE-03)
+
+- **CLOSE-01 (`examSessions.ts`, `Practice.tsx`):** Thay nhánh merge lọc `answered()` bằng `mergeSessionAnswers()` thống nhất cho cả `replace` và `merge`, giữ nguyên đáp án bỏ chọn có chủ đích (`[]`) cùng `answerTimestamps` tương ứng, đồng thời bảo toàn tuyệt đối quy tắc deadline R02 (bỏ chọn sau deadline bị từ chối) và tương thích phiên cũ chưa có `answerTimestamps`.
+- **CLOSE-02 (`backup.ts`, `Settings.tsx`):** Tái sử dụng chung `computeRestoreImpact()` trong `inspectBackup()` cho cả luồng khôi phục đầy đủ và khôi phục một phần; khi người dùng chọn `"Chỉ khôi phục phần hợp lệ"`, hiển thị modal xác nhận tác động ghi đè (ngân hàng hỏng giữ nguyên, ngân hàng/bộ thẻ hợp lệ bị thay thế & cảnh báo bản cũ hơn), hủy không sửa DB, xác nhận mới chạy transaction nguyên tử.
+- **CLOSE-03 (`app/e2e/exam.mjs`, raw UTF-8 logs):** Thay bộ chọn `.first()`/`.last()` bằng bộ chọn ngữ nghĩa theo vùng hiển thị (`aside`, `header`) và chạy trọn bộ **14/14** kiểm thử hồi quy tuần tự ngay lượt đầu trên commit mã nguồn cuối (`c555607`), lưu đầy đủ 14 tệp raw log UTF-8 kèm `TEST_RUNS.json`.
+
+## Kết quả kiểm tra của Closeout ngày 2026-12-24 (Commit mã nguồn `c555607`)
+
+| Kiểm tra | Kết quả | Exit Code | Chi tiết |
+|---|---|---:|---|
+| `npm.cmd run lint` | **PASS** | 0 | 0 cảnh báo, 0 lỗi (150 tệp) |
+| `npx.cmd tsc -b --noEmit` | **PASS** | 0 | 0 lỗi |
+| `npm.cmd test -- --maxWorkers=4` | **PASS** | 0 | **330/330** trong **45** tệp (+6 test mới CLOSE-01/CLOSE-02) |
+| `npm.cmd run build` | **PASS** | 0 | `tsc -b && vite build` |
+| `node tools/verify.mjs --samples-only` | **PASS** | 0 | english 8, japanese 8, exam 4 |
+| `node tools/browser.mjs` (6 nhóm tuần tự) | **PASS** | 0 | `journey`, `mobile`, `persistence`, `modes`, `flows`, `share` (6/6 PASS ngay lượt đầu) |
+| `node tools/sample-browser.mjs` | **PASS** | 0 | 16/16 thẻ |
+| `node app/e2e/exam.mjs` | **PASS** | 0 | 5/5 kịch bản |
+| DB Migration Chrome thực tế (DB-01..DB-06) | **PASS** | 0 | 6/6 kịch bản |
+
+**Chưa chạy:** thiết bị di động thật (iOS Safari, Android Chrome), trình đọc màn hình (NVDA/VoiceOver), zoom 200% thủ công.

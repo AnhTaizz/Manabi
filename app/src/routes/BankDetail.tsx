@@ -1,0 +1,828 @@
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Page } from '../components/layout/AppShell'
+import { MathText } from '../components/MathText'
+import { Button, ButtonLink, IconButton } from '../components/ui/Button'
+import { Input, Textarea } from '../components/ui/Input'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
+import { ProgressBar } from '../components/ui/Progress'
+import { IconClose, IconEdit, IconMore, IconPlus, IconShare, IconTrash } from '../components/ui/Icon'
+import NotFound from './NotFound'
+import { useAsync } from '../hooks/useAsync'
+import { t } from '../i18n/vi'
+import { listFolders } from '../store/sets'
+import {
+  deleteQuestion,
+  deleteQuestionBank,
+  duplicateQuestionBank,
+  exportQuestionBankJson,
+  getQuestionBank,
+  listBankAttempts,
+  listBankProgress,
+  listBankQuestions,
+  moveBankToFolder,
+  resetBankProgress,
+  updateQuestionBankMeta,
+  upsertQuestion,
+} from '../store/questionBanks'
+import { getActiveSessionForBank } from '../store/examSessions'
+import { countAnswered, formatScore10 } from '../lib/examEngine'
+import { download, slugify } from '../lib/exportSet'
+import { formatRelative } from '../lib/format'
+import { fold } from '../lib/search'
+import { newId } from '../lib/id'
+import {
+  isQuestionGradable,
+  type Question,
+  type QuestionOption,
+  type QuestionProgress,
+  type QuestionType,
+} from '../lib/questionSchema'
+
+const PAGE_SIZE = 50
+
+export default function BankDetail() {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+
+  const { value: bank, loading, refresh: refreshBank } = useAsync(() => getQuestionBank(id), [id])
+  const { value: questions = [], refresh: refreshQuestions } = useAsync(
+    () => listBankQuestions(id),
+    [id],
+  )
+  const { value: progress, refresh: refreshProgress } = useAsync(() => listBankProgress(id), [id])
+  const { value: attempts = [], refresh: refreshAttempts } = useAsync(
+    () => listBankAttempts(id),
+    [id],
+  )
+  const [showAllAttempts, setShowAllAttempts] = useState(false)
+  const { value: activeSession, refresh: refreshActive } = useAsync(() => getActiveSessionForBank(id), [id])
+  const { value: folders = [] } = useAsync(listFolders, [])
+
+  const [chapter, setChapter] = useState('')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const [showAllAnswers, setShowAllAnswers] = useState(false)
+  const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(new Set())
+
+  // Modals
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [editMetaOpen, setEditMetaOpen] = useState(false)
+  const [metaTitle, setMetaTitle] = useState('')
+  const [metaDesc, setMetaDesc] = useState('')
+  const [metaSubject, setMetaSubject] = useState('')
+
+  // Single-question editor modal (prevents mounting 1,000 forms at once!)
+  const [editingQ, setEditingQ] = useState<Question | null>(null)
+  const [qType, setQType] = useState<QuestionType>('single_choice')
+  const [qPrompt, setQPrompt] = useState('')
+  const [qOptions, setQOptions] = useState<QuestionOption[]>([])
+  const [qCorrect, setQCorrect] = useState<string[]>([])
+  const [qExplanation, setQExplanation] = useState('')
+  const [qChapter, setQChapter] = useState('')
+  const [qLockOrder, setQLockOrder] = useState(false)
+  const [qError, setQError] = useState('')
+
+  // Undo last deleted question (including its study progress)
+  const [lastDeleted, setLastDeleted] = useState<{
+    question: Question
+    progress?: QuestionProgress
+  } | null>(null)
+
+  const chapters = useMemo(() => {
+    const set = new Set<string>()
+    for (const q of questions) if (q.chapter) set.add(q.chapter)
+    return [...set]
+  }, [questions])
+
+  const filtered = useMemo(() => {
+    const qFold = fold(query)
+    return questions.filter((q) => {
+      if (chapter && q.chapter !== chapter) return false
+      if (!qFold) return true
+      return (
+        fold(q.prompt).includes(qFold) ||
+        fold(q.id).includes(qFold) ||
+        q.options.some((o) => fold(o.content).includes(qFold))
+      )
+    })
+  }, [questions, chapter, query])
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+
+  const stats = useMemo(() => {
+    const gradable = questions.filter(isQuestionGradable).length
+    let answered = 0
+    let correct = 0
+    let wrong = 0
+    let flagged = 0
+    if (progress) {
+      for (const p of progress.values()) {
+        if (p.attempts > 0) answered++
+        if (p.status === 'correct') correct++
+        if (p.status === 'wrong') wrong++
+        if (p.flagged) flagged++
+      }
+    }
+    return {
+      gradable,
+      ungradable: questions.length - gradable,
+      answered,
+      correct,
+      wrong,
+      flagged,
+      percent: gradable === 0 ? 0 : Math.round((correct / gradable) * 100),
+    }
+  }, [questions, progress])
+
+  if (loading) return <Page />
+  if (!bank) return <NotFound />
+
+  const openEditMeta = () => {
+    setMetaTitle(bank.title)
+    setMetaDesc(bank.description)
+    setMetaSubject(bank.subject ?? '')
+    setEditMetaOpen(true)
+  }
+
+  const openQuestionModal = (q?: Question) => {
+    setQError('')
+    if (q) {
+      setEditingQ(q)
+      setQType(q.type)
+      setQPrompt(q.prompt)
+      setQOptions(q.options.map((o) => ({ ...o })))
+      setQCorrect([...q.correctOptionIds])
+      setQExplanation(q.explanation ?? '')
+      setQChapter(q.chapter ?? '')
+      setQLockOrder(q.lockOptionOrder === true)
+    } else {
+      const nextIdx = (questions.at(-1)?.originalIndex ?? 0) + 1
+      setEditingQ({
+        id: `q${nextIdx}-${newId().slice(0, 4)}`,
+        bankId: bank.id,
+        originalIndex: nextIdx,
+        type: 'single_choice',
+        prompt: '',
+        options: [
+          { id: 'opt-0', content: '' },
+          { id: 'opt-1', content: '' },
+          { id: 'opt-2', content: '' },
+          { id: 'opt-3', content: '' },
+        ],
+        correctOptionIds: [],
+      })
+      setQType('single_choice')
+      setQPrompt('')
+      setQOptions([
+        { id: 'opt-0', content: '' },
+        { id: 'opt-1', content: '' },
+        { id: 'opt-2', content: '' },
+        { id: 'opt-3', content: '' },
+      ])
+      setQCorrect([])
+      setQExplanation('')
+      setQChapter(chapter)
+      setQLockOrder(false)
+    }
+  }
+
+  const saveQuestionModal = async () => {
+    if (!editingQ) return
+    const cleanOpts = qOptions.filter((o) => o.content.trim() !== '')
+    if (!qPrompt.trim()) {
+      setQError('Hãy nhập nội dung câu hỏi.')
+      return
+    }
+    if (cleanOpts.length < 2) {
+      setQError('Cần ít nhất 2 phương án có nội dung.')
+      return
+    }
+    const validCorrect = qCorrect.filter((cid) => cleanOpts.some((o) => o.id === cid))
+    if (validCorrect.length < qCorrect.length) {
+      setQError(t.banks.correctOptionEmpty)
+      return
+    }
+    if ((qType === 'single_choice' || qType === 'true_false') && validCorrect.length > 1) {
+      setQError('Câu chọn 1 đáp án chỉ được có 1 đáp án đúng.')
+      return
+    }
+    await upsertQuestion(bank.id, {
+      id: editingQ.id,
+      originalIndex: editingQ.originalIndex,
+      type: qType,
+      prompt: qPrompt,
+      options: cleanOpts,
+      correctOptionIds: validCorrect,
+      ...(qExplanation.trim() ? { explanation: qExplanation } : {}),
+      ...(qChapter.trim() ? { chapter: qChapter.trim() } : {}),
+      ...(editingQ.difficulty ? { difficulty: editingQ.difficulty } : {}),
+      ...(editingQ.tags && editingQ.tags.length > 0 ? { tags: editingQ.tags } : {}),
+      ...(editingQ.source ? { source: editingQ.source } : {}),
+      ...(qLockOrder ? { lockOptionOrder: true } : {}),
+      ...(editingQ.metadata ? { metadata: editingQ.metadata } : {}),
+    })
+    setEditingQ(null)
+    refreshBank()
+    refreshQuestions()
+  }
+
+  const handleDeleteQuestion = async (qId: string) => {
+    const removed = await deleteQuestion(bank.id, qId)
+    if (removed) setLastDeleted(removed)
+    refreshBank()
+    refreshQuestions()
+    refreshProgress()
+  }
+
+  const handleUndoDelete = async () => {
+    if (!lastDeleted) return
+    const { bankId: _b, ...rest } = lastDeleted.question
+    await upsertQuestion(bank.id, rest, lastDeleted.progress)
+    setLastDeleted(null)
+    refreshBank()
+    refreshQuestions()
+    refreshProgress()
+  }
+
+  const toggleReveal = (qId: string) => {
+    setRevealedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(qId)) next.delete(qId)
+      else next.add(qId)
+      return next
+    })
+  }
+
+  return (
+    <Page width="max-w-[1100px]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-indigo-soft px-2 py-0.5 text-xs font-bold text-indigo-ink">
+              {t.banks.badge}
+            </span>
+            {bank.subject && (
+              <span className="text-xs font-semibold text-[var(--oq-text-soft)]">
+                {bank.subject}
+              </span>
+            )}
+          </div>
+          <h1 className="mt-1.5 text-2xl font-bold leading-tight wrap-anywhere sm:text-3xl">
+            {bank.title}
+          </h1>
+          {bank.description && (
+            <p className="mt-2 max-w-2xl text-sm text-[var(--oq-text-soft)]">{bank.description}</p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-[var(--oq-text-faint)]">
+            <span>{t.banks.questionsCount(questions.length)}</span>
+            {stats.ungradable > 0 && (
+              <span className="text-lemon-ink">
+                {stats.ungradable} câu chưa có đáp án (không chấm điểm)
+              </span>
+            )}
+            {folders.length > 0 && (
+              <label className="flex items-center text-[var(--oq-text-soft)]">
+                {t.set.folder}
+                <select
+                  value={bank.folderId ?? ''}
+                  onChange={async (e) => {
+                    await moveBankToFolder(bank.id, e.target.value || undefined)
+                    refreshBank()
+                  }}
+                  className="ml-2 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2 py-1 text-xs font-semibold text-[var(--oq-text)]"
+                >
+                  <option value="">{t.set.noFolder}</option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <IconButton label={t.banks.editBank} onClick={openEditMeta}>
+            <IconEdit />
+          </IconButton>
+          <Menu
+            align="right"
+            trigger={({ toggle }) => (
+              <IconButton label={t.set.more} onClick={toggle}>
+                <IconMore />
+              </IconButton>
+            )}
+            items={[
+              {
+                label: t.banks.addQuestion,
+                icon: <IconPlus width={16} height={16} />,
+                onSelect: () => openQuestionModal(),
+              },
+              {
+                label: t.banks.exportJson,
+                icon: <IconShare width={16} height={16} />,
+                onSelect: async () => {
+                  const json = await exportQuestionBankJson(bank.id)
+                  if (json) download(`${slugify(bank.title)}.json`, json)
+                },
+              },
+              {
+                label: t.banks.duplicate,
+                onSelect: async () => {
+                  const copy = await duplicateQuestionBank(bank.id)
+                  if (copy) navigate(`/bank/${copy.id}`)
+                },
+              },
+              {
+                label: t.banks.resetProgress,
+                onSelect: () => setConfirmReset(true),
+              },
+              {
+                label: t.banks.deleteBank,
+                icon: <IconTrash width={16} height={16} />,
+                danger: true,
+                onSelect: () => setConfirmDelete(true),
+              },
+            ]}
+          />
+        </div>
+      </div>
+
+      {stats.answered > 0 && (
+        <div className="mt-5 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+            <span>
+              Đúng {stats.correct}/{stats.gradable} câu
+            </span>
+            <span className="text-[var(--oq-text-soft)]">
+              Đã làm {stats.answered} · Sai {stats.wrong}
+              {stats.flagged > 0 && ` · Đánh dấu ${stats.flagged}`}
+            </span>
+          </div>
+          <ProgressBar className="mt-2" value={stats.percent} color="var(--color-mint)" />
+        </div>
+      )}
+
+      {activeSession && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-indigo-soft px-4 py-2 text-sm font-semibold">
+          <span>
+            {t.banks.resumeSession(
+              activeSession.mode === 'exam' ? t.banks.mockExam : t.banks.practice,
+              countAnswered(activeSession),
+              activeSession.questions.length,
+            )}
+          </span>
+          <ButtonLink
+            to={`/bank/${bank.id}/${activeSession.mode === 'exam' ? 'exam' : 'practice'}`}
+            variant="secondary"
+            size="sm"
+          >
+            {t.banks.resumeAction}
+          </ButtonLink>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <Link
+          to={`/bank/${bank.id}/practice`}
+          className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
+        >
+          <p className="text-lg font-bold text-indigo-ink">{t.banks.practice}</p>
+          <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{t.banks.practiceDesc}</p>
+        </Link>
+        <Link
+          to={`/bank/${bank.id}/exam`}
+          className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
+        >
+          <p className="text-lg font-bold text-indigo-ink">{t.banks.mockExam}</p>
+          <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{t.banks.mockExamDesc}</p>
+        </Link>
+      </div>
+
+      {attempts.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-base font-bold">{t.banks.history}</h2>
+          <div className="mt-2 space-y-2">
+            {(showAllAttempts ? attempts : attempts.slice(0, 5)).map((a) => (
+              <Link
+                key={a.id}
+                to={`/bank/${bank.id}/result/${a.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-3 text-sm transition-colors hover:border-indigo-oq"
+              >
+                <span className="font-semibold">
+                  {a.mode === 'exam' ? t.banks.mockExam : t.banks.practice} ·{' '}
+                  {t.exam.score10(formatScore10(a.rawScore10))} ({a.correct}/{a.total})
+                </span>
+                <span className="text-xs text-[var(--oq-text-soft)]">
+                  {formatRelative(a.completedAt)}
+                </span>
+              </Link>
+            ))}
+          </div>
+          {!showAllAttempts && attempts.length > 5 && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllAttempts(true)}>
+              {t.banks.showAllHistory(attempts.length)}
+            </Button>
+          )}
+        </section>
+      )}
+
+      <section className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">
+            Danh sách câu hỏi ({filtered.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowAllAnswers((v) => !v)}
+            >
+              {showAllAnswers ? t.banks.hideAnswers : t.banks.showAnswers}
+            </Button>
+            <Button size="sm" onClick={() => openQuestionModal()}>
+              {t.banks.addQuestion}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPage(0)
+            }}
+            placeholder={t.banks.searchQuestions}
+            aria-label={t.banks.searchQuestions}
+            className="max-w-sm !py-2"
+          />
+          {chapters.length > 0 && (
+            <select
+              aria-label="Lọc theo chương"
+              value={chapter}
+              onChange={(e) => {
+                setChapter(e.target.value)
+                setPage(0)
+              }}
+              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold text-[var(--oq-text)]"
+            >
+              <option value="">{t.banks.allChapters}</option>
+              {chapters.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {lastDeleted && (
+          <div
+            role="status"
+            className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-2.5 text-sm"
+          >
+            <span>Đã xóa câu #{lastDeleted.question.originalIndex}.</span>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => void handleUndoDelete()}>
+                {t.common.undo}
+              </Button>
+              <IconButton label={t.common.dismiss} size="sm" onClick={() => setLastDeleted(null)}>
+                <IconClose width={16} height={16} />
+              </IconButton>
+            </div>
+          </div>
+        )}
+
+        <ol className="mt-4 space-y-3">
+          {visible.map((q) => {
+            const revealed = showAllAnswers || revealedIds.has(q.id)
+            return (
+              <li
+                key={q.id}
+                className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--oq-text-soft)]">
+                      <span>Câu {q.originalIndex}</span>
+                      {q.chapter && <span>· {q.chapter}</span>}
+                      {q.type !== 'single_choice' && (
+                        <span className="rounded bg-indigo-soft px-1.5 py-0.5 text-indigo-ink">
+                          {t.banks.questionType(q.type)}
+                        </span>
+                      )}
+                      {q.correctOptionIds.length === 0 && (
+                        <span className="rounded bg-lemon-soft px-1.5 py-0.5 text-lemon-ink">
+                          {t.banks.ungradableBadge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2 text-base font-semibold leading-snug">
+                      <MathText text={q.prompt} />
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => toggleReveal(q.id)}>
+                      {revealed ? t.banks.hideAnswers : t.banks.showAnswers}
+                    </Button>
+                    <IconButton label={`Sửa câu ${q.originalIndex}`} size="sm" onClick={() => openQuestionModal(q)}>
+                      <IconEdit width={16} height={16} />
+                    </IconButton>
+                    <IconButton
+                      label={`Xóa câu ${q.originalIndex}`}
+                      size="sm"
+                      onClick={() => void handleDeleteQuestion(q.id)}
+                    >
+                      <IconTrash width={16} height={16} />
+                    </IconButton>
+                  </div>
+                </div>
+
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {q.options.map((o, oi) => {
+                    const isCorrect = revealed && q.correctOptionIds.includes(o.id)
+                    return (
+                      <li
+                        key={o.id}
+                        className={
+                          'rounded-lg px-3 py-1.5 ' +
+                          (isCorrect
+                            ? 'bg-mint-soft font-semibold text-mint-ink'
+                            : 'text-[var(--oq-text-soft)]')
+                        }
+                      >
+                        <span className="mr-2 font-bold">{String.fromCharCode(65 + oi)}.</span>
+                        <MathText text={o.content} />
+                        {isCorrect && ' ✓'}
+                      </li>
+                    )
+                  })}
+                </ul>
+
+                {revealed && q.explanation && (
+                  <p className="mt-3 rounded-lg bg-[var(--oq-bg)] px-3.5 py-2.5 text-sm text-[var(--oq-text-soft)]">
+                    <strong className="text-[var(--oq-text)]">{t.exam.explanation}: </strong>
+                    <MathText text={q.explanation} />
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+
+        {totalPages > 1 && (
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              Trang trước
+            </Button>
+            <span className="text-sm font-semibold tabular-nums">
+              Trang {safePage + 1} / {totalPages}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            >
+              Trang sau
+            </Button>
+          </div>
+        )}
+      </section>
+
+      {/* Edit bank metadata */}
+      <Modal
+        open={editMetaOpen}
+        onClose={() => setEditMetaOpen(false)}
+        title={t.banks.editBank}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditMetaOpen(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              onClick={async () => {
+                await updateQuestionBankMeta(bank.id, {
+                  title: metaTitle,
+                  description: metaDesc,
+                  subject: metaSubject || undefined,
+                })
+                setEditMetaOpen(false)
+                refreshBank()
+              }}
+            >
+              {t.editor.save}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            aria-label="Tên ngân hàng đề"
+            value={metaTitle}
+            onChange={(e) => setMetaTitle(e.target.value)}
+            placeholder="Tên ngân hàng đề"
+          />
+          <Input
+            aria-label="Môn học"
+            value={metaSubject}
+            onChange={(e) => setMetaSubject(e.target.value)}
+            placeholder="Môn học"
+          />
+          <Textarea
+            rows={2}
+            aria-label="Mô tả"
+            value={metaDesc}
+            onChange={(e) => setMetaDesc(e.target.value)}
+            placeholder="Mô tả"
+          />
+        </div>
+      </Modal>
+
+      {/* Single-question Add/Edit Modal */}
+      <Modal
+        open={editingQ !== null}
+        onClose={() => setEditingQ(null)}
+        title={editingQ ? `Câu ${editingQ.originalIndex}` : t.banks.addQuestion}
+        width="max-w-2xl"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditingQ(null)}>
+              {t.common.cancel}
+            </Button>
+            <Button onClick={() => void saveQuestionModal()}>{t.editor.save}</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {qError && (
+            <p role="alert" className="rounded-lg bg-coral-soft px-3 py-2 text-sm font-semibold text-coral-ink">
+              {qError}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <select
+              aria-label="Loại câu hỏi"
+              value={qType}
+              onChange={(e) => setQType(e.target.value as QuestionType)}
+              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold"
+            >
+              <option value="single_choice">Một đáp án</option>
+              <option value="multiple_choice">Nhiều đáp án</option>
+              <option value="true_false">Đúng / Sai</option>
+            </select>
+            <Input
+              aria-label="Chương"
+              value={qChapter}
+              onChange={(e) => setQChapter(e.target.value)}
+              placeholder="Chương (không bắt buộc)"
+              className="flex-1 !py-2"
+            />
+          </div>
+          <Textarea
+            rows={3}
+            aria-label="Nội dung câu hỏi"
+            value={qPrompt}
+            onChange={(e) => setQPrompt(e.target.value)}
+            placeholder="Nội dung câu hỏi (hỗ trợ KaTeX $...$)"
+          />
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
+              Các phương án (tích chọn đáp án đúng)
+            </p>
+            {qOptions.map((opt, idx) => {
+              const checked = qCorrect.includes(opt.id)
+              return (
+                <div key={opt.id} className="flex items-center gap-2">
+                  <input
+                    type={qType === 'multiple_choice' ? 'checkbox' : 'radio'}
+                    name="correct-opt"
+                    aria-label={`Đáp án đúng phương án ${idx + 1}`}
+                    checked={checked}
+                    onChange={() => {
+                      if (qType === 'multiple_choice') {
+                        setQCorrect((prev) =>
+                          prev.includes(opt.id)
+                            ? prev.filter((x) => x !== opt.id)
+                            : [...prev, opt.id],
+                        )
+                      } else {
+                        setQCorrect([opt.id])
+                      }
+                    }}
+                  />
+                  <Input
+                    aria-label={`Phương án ${idx + 1}`}
+                    value={opt.content}
+                    onChange={(e) =>
+                      setQOptions((prev) =>
+                        prev.map((o) => (o.id === opt.id ? { ...o, content: e.target.value } : o)),
+                      )
+                    }
+                    placeholder={`Phương án ${String.fromCharCode(65 + idx)}`}
+                    className="!py-2"
+                  />
+                </div>
+              )
+            })}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setQOptions((prev) => [...prev, { id: `opt-${prev.length}-${newId().slice(0, 3)}`, content: '' }])
+              }
+            >
+              + Thêm phương án
+            </Button>
+          </div>
+          <Textarea
+            rows={2}
+            aria-label="Lời giải"
+            value={qExplanation}
+            onChange={(e) => setQExplanation(e.target.value)}
+            placeholder="Lời giải (không bắt buộc)"
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={qLockOrder}
+              onChange={(e) => setQLockOrder(e.target.checked)}
+            />
+            Khóa thứ tự phương án khi đảo đề
+          </label>
+        </div>
+      </Modal>
+
+      {/* Confirm delete bank */}
+      <Modal
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={t.banks.deleteBank}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                await deleteQuestionBank(bank.id)
+                navigate('/library')
+              }}
+            >
+              Xóa ngân hàng đề
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          Xóa vĩnh viễn “{bank.title}” cùng toàn bộ câu hỏi và lịch sử làm bài?
+        </p>
+      </Modal>
+
+      {/* Confirm reset progress */}
+      <Modal
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title={t.banks.resetProgress}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmReset(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                await resetBankProgress(bank.id)
+                setConfirmReset(false)
+                refreshProgress()
+                refreshAttempts()
+                refreshActive()
+              }}
+            >
+              Đặt lại
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--oq-text-soft)]">
+          Xóa toàn bộ tiến độ luyện tập và lịch sử thi thử của “{bank.title}”? Câu hỏi vẫn giữ nguyên.
+        </p>
+      </Modal>
+    </Page>
+  )
+}

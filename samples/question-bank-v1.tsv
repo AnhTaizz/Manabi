@@ -1,0 +1,4 @@
+id	type	prompt	option_a	option_b	option_c	option_d	correct	explanation	chapter	difficulty	tags	lock_order
+q1	single_choice	Lệnh Git nào xem trạng thái working tree?	git status	git init	git clone	git branch	A	git status hiển thị tệp đã stage, chưa stage và untracked.	Chương 1: Git	easy	git	false
+q2	multiple_choice	Chọn các phương thức HTTP an toàn (idempotent hoặc chỉ đọc):	GET	HEAD	POST	PUT	A;B;D	GET, HEAD là chỉ đọc; PUT là idempotent; POST không idempotent.	Chương 2: Web	medium	http	false
+q3	single_choice	Từ 「学校」 đọc là gì?	がっこう	せんせい	えき	ほん	A	学校 đọc là がっこう (gakkou), nghĩa là trường học.	Chương 3: Tiếng Nhật	easy	japanese	false

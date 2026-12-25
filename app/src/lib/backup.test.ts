@@ -145,3 +145,42 @@ describe('wipeLibrary', () => {
     expect(await db.folders.count()).toBe(0)
   })
 })
+
+describe('v2 question bank backup compatibility', () => {
+  it('exports and restores question banks, questions, and attempts alongside flashcard sets', async () => {
+    await db.sets.put(set('s1', 'Biology'))
+    await db.questionBanks.put({
+      id: 'bank-1',
+      title: 'SQL Basics',
+      description: '',
+      tags: ['sql'],
+      createdAt: 1,
+      updatedAt: 2,
+      schemaVersion: 1,
+      revision: 1,
+      questionCount: 1,
+    })
+    await db.questions.put({
+      id: 'q1',
+      bankId: 'bank-1',
+      originalIndex: 1,
+      type: 'single_choice',
+      prompt: 'Clause after GROUP BY?',
+      options: [
+        { id: 'opt-0', content: 'WHERE' },
+        { id: 'opt-1', content: 'HAVING' },
+      ],
+      correctOptionIds: ['opt-1'],
+    })
+
+    const json = JSON.stringify(await exportLibrary())
+    await wipeLibrary()
+    expect(await db.questionBanks.count()).toBe(0)
+    expect(await db.questions.count()).toBe(0)
+
+    const result = await importBackup(json)
+    expect(result).toEqual({ ok: true, sets: 1, banks: 1, kind: 'library' })
+    expect((await db.questionBanks.get('bank-1'))?.title).toBe('SQL Basics')
+    expect(await db.questions.where('bankId').equals('bank-1').count()).toBe(1)
+  })
+})

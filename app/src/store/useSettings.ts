@@ -1,10 +1,12 @@
 import { create } from 'zustand'
-import { getSettings, saveSettings } from '../lib/db'
+import { getSettings, onUpgradeBlocked, saveSettings } from '../lib/db'
 import { DEFAULT_SETTINGS, type Settings } from '../lib/types'
 
 interface SettingsState {
   settings: Settings
   loaded: boolean
+  /** Why the database cannot be used: another tab holds the old one, or it will not open. */
+  problem: 'blocked' | 'failed' | null
   load: () => Promise<void>
   update: (patch: Partial<Settings>) => Promise<void>
 }
@@ -12,10 +14,17 @@ interface SettingsState {
 export const useSettings = create<SettingsState>((set) => ({
   settings: DEFAULT_SETTINGS,
   loaded: false,
+  problem: null,
   async load() {
-    const settings = await getSettings()
-    set({ settings, loaded: true })
-    applyTheme(settings.theme)
+    onUpgradeBlocked(() => set({ problem: 'blocked' }))
+    try {
+      const settings = await getSettings()
+      set({ settings, loaded: true, problem: null })
+      applyTheme(settings.theme)
+    } catch {
+      // Nothing is deleted or downgraded here: the data is most likely intact.
+      set({ problem: 'failed' })
+    }
   },
   async update(patch) {
     const settings = await saveSettings(patch)

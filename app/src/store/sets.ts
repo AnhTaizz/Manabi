@@ -32,12 +32,16 @@ export async function hasAnySets(): Promise<boolean> {
   return (await db.sets.count()) > 0
 }
 
+/** How much there is to lose. Question banks count like sets of cards. */
 export async function getBackupSummary(): Promise<{ setCount: number; oldestSetAt: number }> {
-  const [setCount, oldest] = await Promise.all([
+  const [sets, banks, oldestSet, oldestBank] = await Promise.all([
     db.sets.count(),
+    db.questionBanks.count(),
     db.sets.orderBy('createdAt').first(),
+    db.questionBanks.orderBy('createdAt').first(),
   ])
-  return { setCount, oldestSetAt: oldest?.createdAt ?? 0 }
+  const dates = [oldestSet?.createdAt, oldestBank?.createdAt].filter((at) => at !== undefined)
+  return { setCount: sets + banks, oldestSetAt: dates.length > 0 ? Math.min(...dates) : 0 }
 }
 
 export function getSet(id: SetId): Promise<StudySet | undefined> {
@@ -108,10 +112,12 @@ export async function renameFolder(id: string, name: string): Promise<void> {
 }
 
 export async function deleteFolder(id: string): Promise<void> {
-  await db.transaction('rw', db.folders, db.sets, async () => {
+  await db.transaction('rw', db.folders, db.sets, db.questionBanks, async () => {
     await db.folders.delete(id)
-    const owned = await db.sets.where('folderId').equals(id).toArray()
-    await Promise.all(owned.map((s) => db.sets.put({ ...s, folderId: undefined })))
+    const ownedSets = await db.sets.where('folderId').equals(id).toArray()
+    await Promise.all(ownedSets.map((s) => db.sets.put({ ...s, folderId: undefined })))
+    const ownedBanks = await db.questionBanks.where('folderId').equals(id).toArray()
+    await Promise.all(ownedBanks.map((b) => db.questionBanks.put({ ...b, folderId: undefined })))
   })
 }
 

@@ -155,7 +155,33 @@ async function checkVerdictsVisible(page, profile) {
   if (bottom > height) note(profile, `flashcards: verdict buttons end at ${bottom} of ${height}px`)
 }
 
+async function waitForDialogSettled(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const start = performance.now()
+        let prev = ''
+        let stable = 0
+        const step = () => {
+          const d = document.querySelector('[role="dialog"]')
+          if (!d) return resolve()
+          const r = d.getBoundingClientRect()
+          const key = `${Math.round(r.top)},${Math.round(r.bottom)},${Math.round(r.left)},${Math.round(r.right)}`
+          if (key === prev) stable++
+          else {
+            prev = key
+            stable = 0
+          }
+          if (stable >= 3 || performance.now() - start > 800) return resolve()
+          requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+      }),
+  )
+}
+
 async function checkDialogFits(page, profile, where) {
+  await waitForDialogSettled(page)
   const box = await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"]')
     if (!dialog) return null
