@@ -305,3 +305,12 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/*
+ * Fractions and matrices cannot wrap. The line that holds such a formula
+ * scrolls sideways by itself; an inline span would ignore `overflow`.
+ */
+:has(> .oq-math .katex) {
+  overflow-x: auto;
+  overflow-y: hidden;
+}

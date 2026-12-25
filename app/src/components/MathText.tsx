@@ -29,7 +29,7 @@ export function MathText({ text, className }: { text: string; className?: string
   const segments = useMemo(() => splitMathSegments(text), [text])
 
   return (
-    <span className={className ? `whitespace-pre-line break-words ${className}` : 'whitespace-pre-line break-words'}>
+    <span className={className ? `oq-math whitespace-pre-line break-words ${className}` : 'oq-math whitespace-pre-line break-words'}>
       {segments.map((seg, idx) => {
         if (seg.kind === 'text') return <span key={idx}>{seg.value}</span>
         const displayMode = seg.kind === 'block'
@@ -50,7 +50,6 @@ export function MathText({ text, className }: { text: string; className?: string
         ) : (
           <span
             key={idx}
-            className="max-w-full overflow-x-auto"
             dangerouslySetInnerHTML={{ __html: html }}
           />
         )
