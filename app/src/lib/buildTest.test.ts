@@ -130,6 +130,19 @@ describe('buildTest', () => {
     expect(question.expected).toBe(question.term.term)
   })
 
+  it('takes wrong choices from the rest of the set when asking only a few cards', () => {
+    const few = terms.slice(0, 2)
+    const types = { written: false, choice: true, trueFalse: false, matching: false }
+    const questions = buildTest(few, config({ questionCount: 2, types }), Math.random, terms)
+    expect(questions).toHaveLength(2)
+    for (const question of questions) {
+      if (question.type !== 'choice') throw new Error('expected a choice question')
+      expect(few).toContainEqual(question.term)
+      expect(question.choices).toHaveLength(4)
+      expect(new Set(question.choices.map((o) => o.id)).size).toBe(4)
+    }
+  })
+
   it('returns nothing when no type is enabled or there are no terms', () => {
     expect(
       buildTest(terms, config({ types: { written: false, choice: false, trueFalse: false, matching: false } })),

@@ -17,6 +17,11 @@ export function formatNumber(value: number): string {
   return value.toLocaleString(LOCALE)
 }
 
+/** A share from 0 to 100, with at most one decimal: 33,3%. */
+export function formatPercent(value: number): string {
+  return `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })}%`
+}
+
 export function formatRelative(timestamp: number, now = Date.now()): string {
   const diff = now - timestamp
   const minute = 60_000

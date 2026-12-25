@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { MathText } from '../components/MathText'
+import { TopicProgress } from '../components/TopicProgress'
 import { Button, ButtonLink, IconButton } from '../components/ui/Button'
-import { Input, Textarea } from '../components/ui/Input'
+import { Input, Select, Textarea } from '../components/ui/Input'
 import { Menu } from '../components/ui/Menu'
 import { Modal } from '../components/ui/Modal'
 import { ProgressBar } from '../components/ui/Progress'
@@ -27,7 +28,9 @@ import {
   upsertQuestion,
 } from '../store/questionBanks'
 import { getActiveSessionForBank } from '../store/examSessions'
-import { countAnswered, formatScore10 } from '../lib/examEngine'
+import { chapterStats, reviewQuestionIds, summarizeQuestions } from '../lib/bankStats'
+import { countAnswered, formatScore10, percentCorrect } from '../lib/examEngine'
+import { REVIEW_STREAK } from '../lib/review'
 import { download, slugify } from '../lib/exportSet'
 import { formatRelative } from '../lib/format'
 import { fold } from '../lib/search'
@@ -57,6 +60,7 @@ export default function BankDetail() {
     [id],
   )
   const [showAllAttempts, setShowAllAttempts] = useState(false)
+  const [showAllChapters, setShowAllChapters] = useState(false)
   const { value: activeSession, refresh: refreshActive } = useAsync(() => getActiveSessionForBank(id), [id])
   const { value: folders = [] } = useAsync(listFolders, [])
 
@@ -115,29 +119,23 @@ export default function BankDetail() {
   const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   const stats = useMemo(() => {
-    const gradable = questions.filter(isQuestionGradable).length
-    let answered = 0
-    let correct = 0
-    let wrong = 0
-    let flagged = 0
-    if (progress) {
-      for (const p of progress.values()) {
-        if (p.attempts > 0) answered++
-        if (p.status === 'correct') correct++
-        if (p.status === 'wrong') wrong++
-        if (p.flagged) flagged++
-      }
-    }
+    const rows = progress ?? new Map<string, QuestionProgress>()
+    const summary = summarizeQuestions(questions, rows)
+    const gradable = questions.filter(isQuestionGradable)
+    const correct = gradable.filter((q) => rows.get(q.id)?.status === 'correct').length
     return {
-      gradable,
-      ungradable: questions.length - gradable,
-      answered,
+      ...summary,
+      ungradable: questions.length - summary.total,
       correct,
-      wrong,
-      flagged,
-      percent: gradable === 0 ? 0 : Math.round((correct / gradable) * 100),
+      flagged: questions.filter((q) => rows.get(q.id)?.flagged).length,
+      percent: percentCorrect(correct, summary.total),
+      reviewIds: reviewQuestionIds(questions, rows),
+      chapters: chapterStats(questions, rows),
     }
   }, [questions, progress])
+
+  const practise = (retryQuestionIds: string[]) =>
+    navigate(`/bank/${id}/practice`, { state: { retryQuestionIds } })
 
   if (loading) return <Page />
   if (!bank) return <NotFound />
@@ -195,11 +193,11 @@ export default function BankDetail() {
     if (!editingQ) return
     const cleanOpts = qOptions.filter((o) => o.content.trim() !== '')
     if (!qPrompt.trim()) {
-      setQError('Hãy nhập nội dung câu hỏi.')
+      setQError(t.banks.promptMissing)
       return
     }
     if (cleanOpts.length < 2) {
-      setQError('Cần ít nhất 2 phương án có nội dung.')
+      setQError(t.banks.optionsMissing)
       return
     }
     const validCorrect = qCorrect.filter((cid) => cleanOpts.some((o) => o.id === cid))
@@ -208,7 +206,7 @@ export default function BankDetail() {
       return
     }
     if ((qType === 'single_choice' || qType === 'true_false') && validCorrect.length > 1) {
-      setQError('Câu chọn 1 đáp án chỉ được có 1 đáp án đúng.')
+      setQError(t.banks.onlyOneCorrect)
       return
     }
     await upsertQuestion(bank.id, {
@@ -267,7 +265,7 @@ export default function BankDetail() {
               {t.banks.badge}
             </span>
             {bank.subject && (
-              <span className="text-xs font-semibold text-[var(--oq-text-soft)]">
+              <span className="min-w-0 text-xs font-semibold wrap-anywhere text-[var(--oq-text-soft)]">
                 {bank.subject}
               </span>
             )}
@@ -276,25 +274,25 @@ export default function BankDetail() {
             {bank.title}
           </h1>
           {bank.description && (
-            <p className="mt-2 max-w-2xl text-sm text-[var(--oq-text-soft)]">{bank.description}</p>
+            <p className="mt-2 max-w-2xl text-sm wrap-anywhere text-[var(--oq-text-soft)]">{bank.description}</p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-[var(--oq-text-faint)]">
             <span>{t.banks.questionsCount(questions.length)}</span>
             {stats.ungradable > 0 && (
               <span className="text-lemon-ink">
-                {stats.ungradable} câu chưa có đáp án (không chấm điểm)
+                {t.banks.ungradableCount(stats.ungradable)}
               </span>
             )}
             {folders.length > 0 && (
               <label className="flex items-center text-[var(--oq-text-soft)]">
                 {t.set.folder}
-                <select
+                <Select
                   value={bank.folderId ?? ''}
                   onChange={async (e) => {
                     await moveBankToFolder(bank.id, e.target.value || undefined)
                     refreshBank()
                   }}
-                  className="ml-2 rounded-md border border-[var(--oq-line)] bg-[var(--oq-surface)] px-2 py-1 text-xs font-semibold text-[var(--oq-text)]"
+                  className="ml-2 min-h-10 max-w-56 !px-2 !py-1 pointer-fine:min-h-0 pointer-fine:!text-xs"
                 >
                   <option value="">{t.set.noFolder}</option>
                   {folders.map((f) => (
@@ -302,7 +300,7 @@ export default function BankDetail() {
                       {f.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
           </div>
@@ -355,18 +353,31 @@ export default function BankDetail() {
         </div>
       </div>
 
-      {stats.answered > 0 && (
+      {(stats.done > 0 || stats.flagged > 0) && (
         <div className="mt-5 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
             <span>
-              Đúng {stats.correct}/{stats.gradable} câu
+              {t.banks.correctOf(stats.correct, stats.total)}
             </span>
             <span className="text-[var(--oq-text-soft)]">
-              Đã làm {stats.answered} · Sai {stats.wrong}
-              {stats.flagged > 0 && ` · Đánh dấu ${stats.flagged}`}
+              {[
+                t.banks.doneCount(stats.done),
+                ...(stats.review > 0 ? [t.stats.toReview(stats.review)] : []),
+                ...(stats.flagged > 0 ? [t.banks.flaggedCount(stats.flagged)] : []),
+              ].join(' · ')}
             </span>
           </div>
           <ProgressBar className="mt-2" value={stats.percent} color="var(--color-mint)" />
+          {stats.review > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="min-w-0 flex-1 basis-60 text-[13px] text-[var(--oq-text-soft)]">
+                {t.banks.reviewRule(REVIEW_STREAK)}
+              </p>
+              <Button size="sm" onClick={() => practise(stats.reviewIds)}>
+                {t.banks.reviewWrong(stats.review)}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -406,6 +417,53 @@ export default function BankDetail() {
         </Link>
       </div>
 
+      {stats.answers > 0 && stats.chapters.some((c) => c.chapter) && (
+        <section className="mt-8" aria-labelledby="by-chapter">
+          <h2 id="by-chapter" className="text-base font-bold">{t.banks.byChapter}</h2>
+          <p className="mt-0.5 text-[13px] text-[var(--oq-text-soft)]">{t.banks.byChapterHint}</p>
+          <ul className="mt-2 space-y-2">
+            {(showAllChapters ? stats.chapters : stats.chapters.slice(0, 5)).map((c) => {
+              const name = c.chapter || t.banks.noChapter
+              return (
+                <li
+                  key={c.chapter}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1 basis-60">
+                    <p className="text-sm font-semibold wrap-anywhere">{name}</p>
+                    <TopicProgress stats={c} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {c.review > 0 && (
+                      <Button
+                        size="sm"
+                        aria-label={t.banks.reviewChapterLabel(c.review, name)}
+                        onClick={() => practise(c.reviewIds)}
+                      >
+                        {t.banks.reviewWrong(c.review)}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={t.banks.practiceChapterLabel(name)}
+                      onClick={() => practise(c.questionIds)}
+                    >
+                      {t.banks.practiceChapter}
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          {!showAllChapters && stats.chapters.length > 5 && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllChapters(true)}>
+              {t.banks.showAllChapters(stats.chapters.length)}
+            </Button>
+          )}
+        </section>
+      )}
+
       {attempts.length > 0 && (
         <section className="mt-8">
           <h2 className="text-base font-bold">{t.banks.history}</h2>
@@ -437,7 +495,7 @@ export default function BankDetail() {
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">
-            Danh sách câu hỏi ({filtered.length})
+            {t.banks.listTitle(filtered.length)}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -466,14 +524,14 @@ export default function BankDetail() {
             className="max-w-sm !py-2"
           />
           {chapters.length > 0 && (
-            <select
-              aria-label="Lọc theo chương"
+            <Select
+              aria-label={t.banks.filterByChapter}
               value={chapter}
               onChange={(e) => {
                 setChapter(e.target.value)
                 setPage(0)
               }}
-              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold text-[var(--oq-text)]"
+              className="max-w-sm !py-2"
             >
               <option value="">{t.banks.allChapters}</option>
               {chapters.map((c) => (
@@ -481,7 +539,7 @@ export default function BankDetail() {
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </div>
 
@@ -490,7 +548,7 @@ export default function BankDetail() {
             role="status"
             className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-2.5 text-sm"
           >
-            <span>Đã xóa câu #{lastDeleted.question.originalIndex}.</span>
+            <span>{t.banks.deletedQuestion(lastDeleted.question.originalIndex)}</span>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => void handleUndoDelete()}>
                 {t.common.undo}
@@ -513,8 +571,8 @@ export default function BankDetail() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--oq-text-soft)]">
-                      <span>Câu {q.originalIndex}</span>
-                      {q.chapter && <span>· {q.chapter}</span>}
+                      <span>{t.banks.questionNumber(q.originalIndex)}</span>
+                      {q.chapter && <span className="min-w-0 wrap-anywhere">· {q.chapter}</span>}
                       {q.type !== 'single_choice' && (
                         <span className="rounded bg-indigo-soft px-1.5 py-0.5 text-indigo-ink">
                           {t.banks.questionType(q.type)}
@@ -534,11 +592,11 @@ export default function BankDetail() {
                     <Button variant="ghost" size="sm" onClick={() => toggleReveal(q.id)}>
                       {revealed ? t.banks.hideAnswers : t.banks.showAnswers}
                     </Button>
-                    <IconButton label={`Sửa câu ${q.originalIndex}`} size="sm" onClick={() => openQuestionModal(q)}>
+                    <IconButton label={t.banks.editQuestion(q.originalIndex)} size="sm" onClick={() => openQuestionModal(q)}>
                       <IconEdit width={16} height={16} />
                     </IconButton>
                     <IconButton
-                      label={`Xóa câu ${q.originalIndex}`}
+                      label={t.banks.deleteQuestion(q.originalIndex)}
                       size="sm"
                       onClick={() => void handleDeleteQuestion(q.id)}
                     >
@@ -587,10 +645,10 @@ export default function BankDetail() {
               disabled={safePage === 0}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
             >
-              Trang trước
+              {t.banks.prevPage}
             </Button>
             <span className="text-sm font-semibold tabular-nums">
-              Trang {safePage + 1} / {totalPages}
+              {t.banks.pageOf(safePage + 1, totalPages)}
             </span>
             <Button
               variant="secondary"
@@ -598,7 +656,7 @@ export default function BankDetail() {
               disabled={safePage >= totalPages - 1}
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             >
-              Trang sau
+              {t.banks.nextPage}
             </Button>
           </div>
         )}
@@ -632,23 +690,23 @@ export default function BankDetail() {
       >
         <div className="space-y-4">
           <Input
-            aria-label="Tên ngân hàng đề"
+            aria-label={t.banks.metaTitle}
             value={metaTitle}
             onChange={(e) => setMetaTitle(e.target.value)}
-            placeholder="Tên ngân hàng đề"
+            placeholder={t.banks.metaTitle}
           />
           <Input
-            aria-label="Môn học"
+            aria-label={t.banks.metaSubject}
             value={metaSubject}
             onChange={(e) => setMetaSubject(e.target.value)}
-            placeholder="Môn học"
+            placeholder={t.banks.metaSubject}
           />
           <Textarea
             rows={2}
-            aria-label="Mô tả"
+            aria-label={t.banks.metaDescription}
             value={metaDesc}
             onChange={(e) => setMetaDesc(e.target.value)}
-            placeholder="Mô tả"
+            placeholder={t.banks.metaDescription}
           />
         </div>
       </Modal>
@@ -657,7 +715,7 @@ export default function BankDetail() {
       <Modal
         open={editingQ !== null}
         onClose={() => setEditingQ(null)}
-        title={editingQ ? `Câu ${editingQ.originalIndex}` : t.banks.addQuestion}
+        title={editingQ ? t.banks.questionNumber(editingQ.originalIndex) : t.banks.addQuestion}
         width="max-w-2xl"
         footer={
           <>
@@ -675,34 +733,36 @@ export default function BankDetail() {
             </p>
           )}
           <div className="flex flex-wrap gap-3">
-            <select
-              aria-label="Loại câu hỏi"
+            <Select
+              aria-label={t.banks.questionTypeLabel}
               value={qType}
               onChange={(e) => setQType(e.target.value as QuestionType)}
-              className="rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm font-semibold"
+              className="max-w-44 !py-2"
             >
-              <option value="single_choice">Một đáp án</option>
-              <option value="multiple_choice">Nhiều đáp án</option>
-              <option value="true_false">Đúng / Sai</option>
-            </select>
+              {(['single_choice', 'multiple_choice', 'true_false'] as const).map((type) => (
+                <option key={type} value={type}>
+                  {t.banks.questionType(type)}
+                </option>
+              ))}
+            </Select>
             <Input
-              aria-label="Chương"
+              aria-label={t.banks.chapter}
               value={qChapter}
               onChange={(e) => setQChapter(e.target.value)}
-              placeholder="Chương (không bắt buộc)"
+              placeholder={t.banks.chapterOptional}
               className="flex-1 !py-2"
             />
           </div>
           <Textarea
             rows={3}
-            aria-label="Nội dung câu hỏi"
+            aria-label={t.banks.prompt}
             value={qPrompt}
             onChange={(e) => setQPrompt(e.target.value)}
-            placeholder="Nội dung câu hỏi (hỗ trợ KaTeX $...$)"
+            placeholder={t.banks.promptPlaceholder}
           />
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
-              Các phương án (tích chọn đáp án đúng)
+              {t.banks.optionsTitle}
             </p>
             {qOptions.map((opt, idx) => {
               const checked = qCorrect.includes(opt.id)
@@ -711,7 +771,7 @@ export default function BankDetail() {
                   <input
                     type={qType === 'multiple_choice' ? 'checkbox' : 'radio'}
                     name="correct-opt"
-                    aria-label={`Đáp án đúng phương án ${idx + 1}`}
+                    aria-label={t.banks.optionIsCorrect(idx + 1)}
                     checked={checked}
                     onChange={() => {
                       if (qType === 'multiple_choice') {
@@ -726,14 +786,14 @@ export default function BankDetail() {
                     }}
                   />
                   <Input
-                    aria-label={`Phương án ${idx + 1}`}
+                    aria-label={t.banks.option(idx + 1)}
                     value={opt.content}
                     onChange={(e) =>
                       setQOptions((prev) =>
                         prev.map((o) => (o.id === opt.id ? { ...o, content: e.target.value } : o)),
                       )
                     }
-                    placeholder={`Phương án ${String.fromCharCode(65 + idx)}`}
+                    placeholder={t.banks.option(String.fromCharCode(65 + idx))}
                     className="!py-2"
                   />
                 </div>
@@ -746,15 +806,15 @@ export default function BankDetail() {
                 setQOptions((prev) => [...prev, { id: `opt-${prev.length}-${newId().slice(0, 3)}`, content: '' }])
               }
             >
-              + Thêm phương án
+              {t.banks.addOption}
             </Button>
           </div>
           <Textarea
             rows={2}
-            aria-label="Lời giải"
+            aria-label={t.banks.explanation}
             value={qExplanation}
             onChange={(e) => setQExplanation(e.target.value)}
-            placeholder="Lời giải (không bắt buộc)"
+            placeholder={t.banks.explanationOptional}
           />
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -762,7 +822,7 @@ export default function BankDetail() {
               checked={qLockOrder}
               onChange={(e) => setQLockOrder(e.target.checked)}
             />
-            Khóa thứ tự phương án khi đảo đề
+            {t.banks.lockOrder}
           </label>
         </div>
       </Modal>
@@ -784,13 +844,13 @@ export default function BankDetail() {
                 navigate('/library')
               }}
             >
-              Xóa ngân hàng đề
+              {t.banks.deleteBank}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Xóa vĩnh viễn “{bank.title}” cùng toàn bộ câu hỏi và lịch sử làm bài?
+          {t.banks.deleteBankBody(bank.title)}
         </p>
       </Modal>
 
@@ -814,13 +874,13 @@ export default function BankDetail() {
                 refreshActive()
               }}
             >
-              Đặt lại
+              {t.banks.resetAction}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Xóa toàn bộ tiến độ luyện tập và lịch sử thi thử của “{bank.title}”? Câu hỏi vẫn giữ nguyên.
+          {t.banks.resetBody(bank.title)}
         </p>
       </Modal>
     </Page>

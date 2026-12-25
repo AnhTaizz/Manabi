@@ -24,6 +24,7 @@ Tài liệu này mô tả repo và đường đi dữ liệu. Chi tiết bên tr
 Database tên `openquiz`, phiên bản 2 (nâng cấp tương thích ngược từ phiên bản 1), gồm:
 - Bảng Flashcards (v1): `sets`, `folders`, `progress`, `modeStats`, `settings`.
 - Bảng Question Bank & Exam Engine (v2): `questionBanks`, `questions` (khóa `[bankId+id]`), `examSessions`, `examAttempts`, `questionProgress` (khóa `[bankId+questionId]`).
+- Danh sách cần ôn tính trong `lib/review.ts`, thống kê theo chương và môn trong `lib/bankStats.ts`. Cả hai tính lại từ `questionProgress` mỗi lần mở trang, không lưu bảng riêng.
 
 Đổi tên database sẽ làm dữ liệu cũ biến mất khỏi ứng dụng nếu không có bước chuyển. Bản sao lưu `openquiz-library` (v2) chứa cả Flashcard lẫn Question Bank và vẫn khôi phục được tệp v1 cũ.
 

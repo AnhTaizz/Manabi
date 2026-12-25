@@ -4,14 +4,17 @@ import { motion } from 'motion/react'
 import { Page } from '../components/layout/AppShell'
 import { EmptyState } from '../components/SetCard'
 import { ButtonLink } from '../components/ui/Button'
+import { TopicProgress } from '../components/TopicProgress'
 import { ProgressBar } from '../components/ui/Progress'
 import { useAsync } from '../hooks/useAsync'
 import { db } from '../lib/db'
+import { subjectStats, type SubjectStats } from '../lib/bankStats'
+import { listQuestionBanks } from '../store/questionBanks'
 import { listSets } from '../store/sets'
 import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import { t } from '../i18n/vi'
-import { formatMs, formatNumber, formatRelative } from '../lib/format'
+import { formatMs, formatNumber, formatPercent, formatRelative } from '../lib/format'
 import type { ModeStats, Progress, StudySet } from '../lib/types'
 
 interface Row {
@@ -23,11 +26,14 @@ interface Row {
   stats: ModeStats[]
 }
 
-async function loadStats(): Promise<{ rows: Row[]; progress: Progress[] }> {
-  const [sets, progress, modeStats] = await Promise.all([
+async function loadStats(): Promise<{ rows: Row[]; progress: Progress[]; subjects: SubjectStats[] }> {
+  const [sets, progress, modeStats, banks, questions, questionProgress] = await Promise.all([
     listSets(),
     db.progress.toArray(),
     db.modeStats.toArray(),
+    listQuestionBanks(),
+    db.questions.toArray(),
+    db.questionProgress.toArray(),
   ])
 
   const progressBySet = new Map<string, Map<string, Progress>>()
@@ -62,7 +68,7 @@ async function loadStats(): Promise<{ rows: Row[]; progress: Progress[] }> {
     }
   })
 
-  return { rows, progress }
+  return { rows, progress, subjects: subjectStats(banks, questions, questionProgress) }
 }
 
 export default function Stats() {
@@ -89,10 +95,11 @@ export default function Stats() {
   }, [value])
 
   const rows = value?.rows ?? []
+  const subjects = value?.subjects ?? []
 
   if (loading) return <Page />
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && subjects.length === 0) {
     return (
       <Page width="max-w-2xl">
         <h1 className="text-2xl font-bold sm:text-3xl">{t.stats.title}</h1>
@@ -110,20 +117,47 @@ export default function Stats() {
   return (
     <Page width="max-w-[1000px]">
       <h1 className="text-2xl font-bold sm:text-3xl">{t.stats.title}</h1>
-      <section className="mt-6 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-5">
+      {rows.length > 0 && <section className="mt-6 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-5">
         <p className="text-xl font-bold">{t.stats.mastered(totals.mastered, totals.terms)}</p>
         <ProgressBar className="mt-3" value={totals.percent} color="var(--color-mint)" />
         <p className="mt-3 text-sm text-[var(--oq-text-soft)]">
           {[
             t.stats.learning(totals.learning),
             ...(totals.answers > 0
-              ? [t.stats.accuracy(totals.accuracy), t.stats.answers(totals.answers)]
+              ? [t.stats.accuracy(formatPercent(totals.accuracy)), t.stats.answers(totals.answers)]
               : []),
           ].join(' · ')}
         </p>
-      </section>
+      </section>}
 
-      <section className="mt-8">
+      {subjects.length > 0 && (
+        <section className="mt-8" aria-labelledby="by-subject">
+          <h2 id="by-subject" className="mb-4 text-lg font-bold">{t.stats.bySubject}</h2>
+          <div className="space-y-3">
+            {subjects.map((s) => (
+              <div
+                key={s.subject}
+                className="rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-4"
+              >
+                <h3 className="font-bold wrap-anywhere">{s.subject || t.stats.noSubject}</h3>
+                <TopicProgress stats={s} />
+                <ul className="mt-2 divide-y divide-[var(--oq-line)] border-t border-[var(--oq-line)]">
+                  {s.banks.map((bank) => (
+                    <li key={bank.id}>
+                      <Link to={`/bank/${bank.id}`} className="block py-2.5 hover:text-indigo-ink">
+                        <span className="text-sm font-semibold wrap-anywhere">{bank.title}</span>
+                        <TopicProgress stats={bank} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {rows.length > 0 && <section className="mt-8">
         <h2 className="mb-4 text-lg font-bold">{t.stats.bySet}</h2>
         <div className="space-y-3">
           {rows.map((row, i) => {
@@ -167,7 +201,7 @@ export default function Stats() {
             )
           })}
         </div>
-      </section>
+      </section>}
     </Page>
   )
 }

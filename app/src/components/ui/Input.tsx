@@ -16,6 +16,10 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
   return <input className={clsx(FIELD, className)} {...rest} />
 }
 
+export function Select({ className, ...rest }: ComponentProps<'select'>) {
+  return <select className={clsx(FIELD, 'font-semibold', className)} {...rest} />
+}
+
 /**
  * A whole-number field that leaves the text alone while it is being typed.
  * `emptyValue` applies while the field is blank and shows once focus leaves.

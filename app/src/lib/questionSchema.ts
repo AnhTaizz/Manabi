@@ -67,6 +67,8 @@ export interface QuestionProgress {
   attempts: number
   correctCount: number
   incorrectCount: number
+  /** Right answers in a row since the last wrong one. Missing on progress from before MNB-005. */
+  correctStreak?: number
   status: QuestionProgressStatus
   flagged: boolean
   lastAnsweredAt: number

@@ -39,6 +39,16 @@ export function readTest(id: SetId, terms: readonly Term[]): TestSession | null 
   }
 }
 
+/** A test is waiting, but the cards it asks about have changed since. */
+export function hasOutdatedTest(id: SetId, terms: readonly Term[]): boolean {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key(id)) ?? 'null') as { cards?: string } | null
+    return saved !== null && saved.cards !== signature(terms)
+  } catch {
+    return false
+  }
+}
+
 export function writeTest(id: SetId, terms: readonly Term[], session: TestSession): void {
   try {
     sessionStorage.setItem(key(id), JSON.stringify({ ...session, cards: signature(terms) }))

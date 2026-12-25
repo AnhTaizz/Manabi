@@ -1,3 +1,4 @@
+import { needsReview } from './review'
 import { shuffle } from './shuffle'
 import {
   isQuestionGradable,
@@ -12,15 +13,21 @@ import {
   type QuestionProgress,
 } from './questionSchema'
 
-export type ExamScope = 'all' | 'range' | 'chapter' | 'unseen' | 'wrong' | 'flagged' | 'custom_ids'
+export type ExamScope = 'all' | 'range' | 'chapter' | 'custom_ids'
+export type QuestionStatusFilter = 'all' | 'unseen' | 'review' | 'flagged'
 
-export interface ExamSelectionConfig {
+export interface QuestionFilter {
   scope: ExamScope
+  /** Narrows the scope further, e.g. the questions to review within one chapter. */
+  status?: QuestionStatusFilter
   /** 1-based inclusive range on `originalIndex` when scope === 'range'. */
   rangeStart?: number
   rangeEnd?: number
   chapter?: string
   customQuestionIds?: QuestionId[]
+}
+
+export interface ExamSelectionConfig extends QuestionFilter {
   /** Max number of questions to include (omit or 0 for all matching). */
   count?: number
   shuffleQuestions: boolean
@@ -30,6 +37,35 @@ export interface ExamSelectionConfig {
 export interface ExamSelectionResult {
   snapshots: ExamQuestionSnapshot[]
   excludedUngradableCount: number
+}
+
+/** Questions a filter matches, in original order, split by whether they can be graded. */
+export function matchQuestions(
+  allQuestions: readonly Question[],
+  progressMap: ReadonlyMap<QuestionId, QuestionProgress>,
+  filter: QuestionFilter,
+): { gradable: Question[]; ungradableCount: number } {
+  const ids = new Set(filter.customQuestionIds ?? [])
+  const start = filter.rangeStart ?? 1
+  const end = filter.rangeEnd ?? Infinity
+  const matched = [...allQuestions]
+    .sort((a, b) => a.originalIndex - b.originalIndex)
+    .filter((q) => {
+      // A reversed range matches nothing; the setup screen says so.
+      if (filter.scope === 'range') return q.originalIndex >= start && q.originalIndex <= end
+      if (filter.scope === 'chapter') return (q.chapter ?? '') === (filter.chapter ?? '')
+      if (filter.scope === 'custom_ids') return ids.has(q.id)
+      return true
+    })
+    .filter((q) => {
+      const p = progressMap.get(q.id)
+      if (filter.status === 'unseen') return !p || p.attempts === 0
+      if (filter.status === 'review') return needsReview(p)
+      if (filter.status === 'flagged') return p?.flagged === true
+      return true
+    })
+  const gradable = matched.filter(isQuestionGradable)
+  return { gradable, ungradableCount: matched.length - gradable.length }
 }
 
 /**
@@ -43,48 +79,7 @@ export function selectExamQuestions(
   progressMap: ReadonlyMap<QuestionId, QuestionProgress>,
   config: ExamSelectionConfig,
 ): ExamSelectionResult {
-  const ordered = [...allQuestions].sort((a, b) => a.originalIndex - b.originalIndex)
-
-  let filtered: Question[]
-  switch (config.scope) {
-    case 'range': {
-      // A reversed range matches nothing; the setup screen says so.
-      const start = config.rangeStart ?? 1
-      const end = config.rangeEnd ?? Infinity
-      filtered = ordered.filter((q) => q.originalIndex >= start && q.originalIndex <= end)
-      break
-    }
-    case 'chapter': {
-      filtered = ordered.filter((q) => (q.chapter ?? '') === (config.chapter ?? ''))
-      break
-    }
-    case 'unseen': {
-      filtered = ordered.filter((q) => {
-        const p = progressMap.get(q.id)
-        return !p || p.attempts === 0
-      })
-      break
-    }
-    case 'wrong': {
-      filtered = ordered.filter((q) => progressMap.get(q.id)?.status === 'wrong')
-      break
-    }
-    case 'flagged': {
-      filtered = ordered.filter((q) => progressMap.get(q.id)?.flagged === true)
-      break
-    }
-    case 'custom_ids': {
-      const set = new Set(config.customQuestionIds ?? [])
-      filtered = ordered.filter((q) => set.has(q.id))
-      break
-    }
-    case 'all':
-    default:
-      filtered = ordered
-  }
-
-  const gradable = filtered.filter(isQuestionGradable)
-  const excludedUngradableCount = filtered.length - gradable.length
+  const { gradable, ungradableCount } = matchQuestions(allQuestions, progressMap, config)
 
   let chosen = config.shuffleQuestions ? shuffle(gradable) : gradable
   if (config.count && config.count > 0 && config.count < chosen.length) {
@@ -108,7 +103,7 @@ export function selectExamQuestions(
     }
   })
 
-  return { snapshots, excludedUngradableCount }
+  return { snapshots, excludedUngradableCount: ungradableCount }
 }
 
 /**

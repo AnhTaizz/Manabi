@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
@@ -9,6 +9,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import NotFound from '../NotFound'
 import { useAsync } from '../../hooks/useAsync'
 import { useSessionSaver } from '../../hooks/useSessionSaver'
+import { useQuestionScope } from './QuestionScope'
 import { t } from '../../i18n/vi'
 import { getQuestionBank, listBankProgress, listBankQuestions } from '../../store/questionBanks'
 import {
@@ -23,7 +24,7 @@ import {
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
-import { countAnswered, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
+import { countAnswered, selectExamQuestions } from '../../lib/examEngine'
 import type { ExamSession } from '../../lib/questionSchema'
 
 function formatClock(ms: number): string {
@@ -55,10 +56,7 @@ export default function MockExam() {
   const questionTopRef = useRef<HTMLDivElement>(null)
 
   // Setup state
-  const [scope, setScope] = useState<ExamScope>('all')
-  const [rangeStart, setRangeStart] = useState(1)
-  const [rangeEnd, setRangeEnd] = useState(50)
-  const [chapter, setChapter] = useState('')
+  const questionScope = useQuestionScope(questions, progress)
   const [count, setCount] = useState(0)
   const [durationMinutes, setDurationMinutes] = useState(30)
   const [shuffleQuestions, setShuffleQuestions] = useState(false)
@@ -93,12 +91,6 @@ export default function MockExam() {
       }
     },
   })
-
-  const chapters = useMemo(() => {
-    const s = new Set<string>()
-    for (const q of questions) if (q.chapter) s.add(q.chapter)
-    return [...s]
-  }, [questions])
 
   const doSubmit = useCallback(
     async (sessionId: string, opts?: { merge?: boolean }) => {
@@ -219,21 +211,18 @@ export default function MockExam() {
   const start = async (replace = false) => {
     if (!bank) return
     setSetupError('')
-    if (scope === 'chapter' && !chapter) {
+    if (questionScope.needsChapter) {
       setSetupError(t.exam.selectChapterError)
       return
     }
     const { snapshots, excludedUngradableCount } = selectExamQuestions(questions, progress, {
-      scope,
-      rangeStart,
-      rangeEnd,
-      chapter,
+      ...questionScope.filter,
       count: count > 0 ? count : undefined,
       shuffleQuestions,
       shuffleOptions,
     })
     if (snapshots.length === 0) {
-      setSetupError('Không có câu hỏi hợp lệ nào khớp phạm vi đã chọn.')
+      setSetupError(t.exam.noMatch)
       return
     }
     autoSubmittedRef.current = false
@@ -257,7 +246,7 @@ export default function MockExam() {
       if (err instanceof ActiveSessionError) {
         setPendingActive(err.active)
       } else {
-        setSetupError(err instanceof Error ? err.message : 'Không thể bắt đầu bài thi thử.')
+        setSetupError(err instanceof Error ? err.message : t.exam.examFailed)
       }
     }
   }
@@ -351,74 +340,12 @@ export default function MockExam() {
               </p>
             )}
             <div className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="exam-scope" className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
-                <select
-                  id="exam-scope"
-                  aria-label={t.exam.scope}
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as ExamScope)}
-                  className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-sm font-semibold"
-                >
-                  <option value="all">{t.exam.scopeAll} ({questions.length})</option>
-                  <option value="range">{t.exam.scopeRange}</option>
-                  {chapters.length > 0 && <option value="chapter">{t.exam.scopeChapter}</option>}
-                  <option value="wrong">{t.exam.scopeWrong}</option>
-                  <option value="flagged">{t.exam.scopeFlagged}</option>
-                </select>
-              </div>
-
-              {scope === 'range' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="exam-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
-                    <NumberInput
-                      id="exam-range-start"
-                      min={1}
-                      max={questions.length}
-                      value={rangeStart}
-                      emptyValue={1}
-                      onValueChange={setRangeStart}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="exam-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
-                    <NumberInput
-                      id="exam-range-end"
-                      min={1}
-                      max={questions.length}
-                      value={rangeEnd}
-                      emptyValue={questions.length}
-                      onValueChange={setRangeEnd}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {scope === 'chapter' && (
-                <div>
-                  <label htmlFor="exam-chapter" className="mb-1 block text-xs font-semibold">Chọn chương</label>
-                  <select
-                    id="exam-chapter"
-                    aria-label="Chọn chương"
-                    value={chapter}
-                    onChange={(e) => setChapter(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm"
-                  >
-                    <option value="">— Chọn chương —</option>
-                    {chapters.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              {questionScope.fields('exam')}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="exam-count" className="mb-1 block text-sm font-semibold">
-                    {t.exam.questionCount} (0 = tất cả)
+                    {t.exam.questionCount}
                   </label>
                   <NumberInput
                     id="exam-count"
@@ -541,7 +468,7 @@ export default function MockExam() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--oq-text-soft)]">
                   <span className="font-bold">
-                    Câu {session.currentIndex + 1} / {session.questions.length}
+                    {t.exam.position(session.currentIndex + 1, session.questions.length)}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <Button
@@ -666,10 +593,10 @@ export default function MockExam() {
               {/* Question palette (desktop sidebar) */}
               <aside className="hidden rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-4 lg:block">
                 <p className="text-sm font-bold">
-                  Danh sách câu ({answeredCount}/{session.questions.length})
+                  {t.exam.questionListToggle(answeredCount, session.questions.length)}
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--oq-text-soft)]">
-                  Chưa làm: {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
+                  {t.exam.listCounts(unansweredCount, session.flaggedIds.length)}
                 </p>
                 <div className="mt-3 grid max-h-[340px] grid-cols-5 gap-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
                   {session.questions.map((q, idx) => {
@@ -681,7 +608,7 @@ export default function MockExam() {
                         key={q.questionId}
                         type="button"
                         disabled={locked}
-                        aria-label={`Câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
+                        aria-label={t.exam.questionLabel(idx + 1, done, flagged)}
                         onClick={() => jumpToQuestion(idx)}
                         className={
                           'h-9 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
@@ -716,7 +643,7 @@ export default function MockExam() {
                     disabled={Boolean(submittedElsewhere || sessionGone)}
                     onClick={() => setConfirmAbandon(true)}
                   >
-                    Hủy bài thi này
+                    {t.exam.cancelThisExam}
                   </Button>
                 </div>
               </aside>
@@ -728,13 +655,13 @@ export default function MockExam() {
       <Modal
         open={mobilePaletteOpen && session !== null}
         onClose={closeMobilePalette}
-        title={session ? `Danh sách câu (${answeredCount}/${session.questions.length})` : 'Danh sách câu'}
+        title={t.exam.questionListToggle(answeredCount, session?.questions.length ?? 0)}
       >
         {session && (
           <div className="space-y-3">
             <p className="text-xs font-semibold text-[var(--oq-text-soft)]">
-              Câu hiện tại: {session.currentIndex + 1}/{session.questions.length} · Chưa làm:{' '}
-              {unansweredCount} · Đánh dấu: {session.flaggedIds.length}
+              {t.exam.currentPosition(session.currentIndex + 1, session.questions.length)} ·{' '}
+              {t.exam.listCounts(unansweredCount, session.flaggedIds.length)}
             </p>
             <div className="grid grid-cols-5 gap-1.5">
               {session.questions.map((q, idx) => {
@@ -746,7 +673,7 @@ export default function MockExam() {
                     key={q.questionId}
                     type="button"
                     disabled={locked}
-                    aria-label={`Chuyển tới câu ${idx + 1}${done ? ', đã trả lời' : ', chưa trả lời'}${flagged ? ', đánh dấu' : ''}`}
+                    aria-label={t.exam.jumpLabel(idx + 1, done, flagged)}
                     onClick={() => jumpToQuestion(idx, true)}
                     className={
                       'h-10 rounded-lg border text-xs font-bold tabular-nums transition-colors ' +
@@ -795,7 +722,7 @@ export default function MockExam() {
       <Modal
         open={confirmAbandon}
         onClose={() => setConfirmAbandon(false)}
-        title="Hủy bài thi đang làm?"
+        title={t.exam.cancelExamTitle}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmAbandon(false)}>
@@ -809,13 +736,13 @@ export default function MockExam() {
                 resetSession(null)
               }}
             >
-              Hủy bài thi
+              {t.exam.cancelExam}
             </Button>
           </>
         }
       >
         <p className="text-sm text-[var(--oq-text-soft)]">
-          Toàn bộ câu trả lời trong phiên thi này sẽ bị xóa và không lưu kết quả.
+          {t.exam.cancelExamBody}
         </p>
       </Modal>
 

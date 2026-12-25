@@ -185,7 +185,7 @@ export default function Library() {
                       <Link
                         key={bank.id}
                         to={`/bank/${bank.id}`}
-                        className="group flex flex-col justify-between rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
+                        className="group flex min-w-0 flex-col justify-between rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-5 transition-colors hover:border-indigo-oq"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -198,7 +198,7 @@ export default function Library() {
                               </span>
                             )}
                           </div>
-                          <h3 className="mt-2 line-clamp-2 text-base font-bold group-hover:text-indigo-ink">
+                          <h3 className="mt-2 line-clamp-2 text-base font-bold wrap-anywhere group-hover:text-indigo-ink">
                             {bank.title}
                           </h3>
                           {bank.subject && (

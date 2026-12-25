@@ -9,7 +9,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { t } from '../../i18n/vi'
 import { getExamAttempt } from '../../store/questionBanks'
 import { formatScore10, getWrongQuestionIds, gradeQuestion } from '../../lib/examEngine'
-import { formatMs } from '../../lib/format'
+import { formatMs, formatPercent } from '../../lib/format'
 
 type ResultFilter = 'all' | 'wrong' | 'unanswered' | 'flagged'
 
@@ -39,32 +39,32 @@ export default function ExamResult() {
   return (
     <Page width="max-w-4xl">
       <div className="rounded-2xl border border-[var(--oq-line)] bg-[var(--oq-surface)] p-6">
-        <p className="text-xs font-bold uppercase tracking-wide text-[var(--oq-text-soft)]">
+        <p className="text-xs font-bold uppercase tracking-wide wrap-anywhere text-[var(--oq-text-soft)]">
           {attempt.mode === 'exam' ? t.banks.mockExam : t.banks.practice} · {attempt.bankTitle}
         </p>
         <h1 className="mt-1 text-3xl font-bold tabular-nums text-indigo-ink">
           {t.exam.score10(formatScore10(attempt.rawScore10))}
         </h1>
         <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
-          Tỷ lệ đúng: <strong>{attempt.accuracyPercent}%</strong> · Thời gian:{' '}
+          {t.exam.accuracy} <strong>{formatPercent(attempt.accuracyPercent)}</strong> · {t.exam.duration}{' '}
           <strong>
             {attempt.durationMs < 60_000
-              ? `${(attempt.durationMs / 1000).toFixed(1).replace('.', ',')} giây`
+              ? t.exam.seconds((attempt.durationMs / 1000).toFixed(1).replace('.', ','))
               : formatMs(attempt.durationMs)}
           </strong>
         </p>
 
         <div className="mt-5 grid grid-cols-3 gap-3 text-center">
           <div className="rounded-xl bg-mint-soft p-3 text-mint-ink">
-            <p className="text-xs font-semibold">Đúng</p>
+            <p className="text-xs font-semibold">{t.exam.rightLabel}</p>
             <p className="mt-1 text-xl font-bold tabular-nums">{attempt.correct}</p>
           </div>
           <div className="rounded-xl bg-coral-soft p-3 text-coral-ink">
-            <p className="text-xs font-semibold">Sai</p>
+            <p className="text-xs font-semibold">{t.exam.wrongLabel}</p>
             <p className="mt-1 text-xl font-bold tabular-nums">{attempt.wrong}</p>
           </div>
           <div className="rounded-xl bg-[var(--oq-bg)] p-3 text-[var(--oq-text-soft)]">
-            <p className="text-xs font-semibold">Bỏ trống</p>
+            <p className="text-xs font-semibold">{t.exam.unanswered}</p>
             <p className="mt-1 text-xl font-bold tabular-nums">{attempt.unanswered}</p>
           </div>
         </div>
@@ -90,11 +90,11 @@ export default function ExamResult() {
 
       <section className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">Xem lại chi tiết ({visible.length})</h2>
+          <h2 className="text-lg font-bold">{t.exam.reviewTitle(visible.length)}</h2>
           <Segmented
             value={filter}
             onChange={setFilter}
-            label="Lọc câu hỏi"
+            label={t.exam.filterLabel}
             options={[
               { value: 'all', label: t.exam.filterAll },
               { value: 'wrong', label: t.exam.filterWrong(attempt.wrong) },
@@ -115,7 +115,7 @@ export default function ExamResult() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                   <span className="text-[var(--oq-text-soft)]">
-                    Câu gốc #{q.originalIndex}
+                    {t.exam.sourceQuestion(q.originalIndex)}
                     {q.type !== 'single_choice' && ` · ${t.banks.questionType(q.type)}`}
                   </span>
                   <span

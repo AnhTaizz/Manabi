@@ -134,6 +134,102 @@ try {
     await phone.close()
   })
 
+  // 7. MNB-005. Five wrong in the first chapter, three right in the second, two right without a chapter
+  await check('390px: chapter and subject figures, combined filters, and two right answers in a row clear the review list', async () => {
+    const weak = 'Chương 1: ' + 'Quản lý dịch vụ và hạ tầng công nghệ thông tin '.repeat(4) + 'x'.repeat(80)
+    const subject = 'Quản trị dịch vụ ' + 's'.repeat(80)
+    const questions = Array.from({ length: 10 }, (_, i) => ({
+      id: `r${i + 1}`, originalIndex: i + 1, type: 'single_choice', prompt: `Câu hỏi số ${i + 1}?`,
+      ...(i < 5 ? { chapter: weak } : i < 8 ? { chapter: 'Chương 2' } : {}),
+      options: [{ id: 'a', content: 'Một' }, { id: 'b', content: 'Hai' }], correctOptionIds: [i < 5 ? 'b' : 'a'],
+    }))
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+    const p = await phone.newPage()
+    p.setDefaultTimeout(8000)
+    p.on('pageerror', (e) => pageErrors.push(e.message))
+    const shot = (name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
+    const fits = async (where) => {
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      if (over > 0) throw new Error(`${where} is ${over}px wider than the screen`)
+      const small = await p.locator('select, input:not([type=checkbox]):not([type=radio])').evaluateAll((all) =>
+        all.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length)
+      if (small > 0) throw new Error(`${where} has ${small} field(s) under 16px, which iPhone zooms in on`)
+      await shot(where)
+    }
+    await p.goto(`${BASE}/banks/import`, { waitUntil: 'networkidle' })
+    await p.getByLabel('Nội dung ngân hàng đề').fill(JSON.stringify({
+      format: 'manabi-question-bank', schemaVersion: 1, id: 'review', title: 'Đề nhiều chương ' + 't'.repeat(80), subject, questions }))
+    await p.getByRole('button', { name: 'Kiểm tra & Xem trước' }).click()
+    await p.getByRole('button', { name: /Lưu ngân hàng \(10 câu\)/ }).waitFor()
+    await fits('import')
+    await p.getByRole('button', { name: /Lưu ngân hàng \(10 câu\)/ }).click()
+    await p.waitForURL('**/bank/*')
+    const bank = p.url()
+
+    await p.goto(`${bank}/exam`, { waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: 'Bắt đầu thi thử' }).click()
+    for (let i = 0; i < 10; i++) {
+      await p.getByText(`Câu ${i + 1} / 10`).waitFor()
+      await p.locator('button').filter({ hasText: /^A\./ }).click()
+      if (i < 9) await p.getByRole('button', { name: 'Câu tiếp' }).click()
+    }
+    await p.locator('header').getByRole('button', { name: 'Nộp bài' }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Nộp bài' }).click()
+    await p.getByText('5 / 10 điểm', { exact: true }).waitFor()
+    await fits('result')
+
+    await p.goto(bank, { waitUntil: 'networkidle' })
+    const rows = p.getByRole('region', { name: 'Theo chương' }).getByRole('listitem')
+    const expectRow = async (n, ...texts) => {
+      const text = await rows.nth(n).innerText()
+      for (const want of texts) if (!text.includes(want)) throw new Error(`Chapter row ${n + 1}: no "${want}" in "${text}"`)
+    }
+    await expectRow(0, 'Chương 1', 'Đã làm 5/5 câu', 'Trả lời đúng 0%', '5 câu cần ôn')
+    const others = (await rows.allInnerTexts()).slice(1).join('\n')
+    for (const want of ['Chương 2', 'Đã làm 3/3 câu', 'Chưa phân chương', 'Đã làm 2/2 câu', 'chưa đủ dữ liệu'])
+      if (!others.includes(want)) throw new Error(`No "${want}" in "${others}"`)
+    await fits('bank')
+
+    await p.goto(`${bank}/practice`, { waitUntil: 'networkidle' })
+    await p.getByLabel('Phạm vi câu hỏi').selectOption({ label: 'Theo chương' })
+    await p.getByLabel('Chọn chương').selectOption({ label: weak })
+    await p.getByLabel('Trạng thái câu hỏi').selectOption({ label: 'Câu sai cần ôn' })
+    await p.getByText('Có 5 câu phù hợp').waitFor()
+    await p.getByLabel('Chọn chương').selectOption({ label: 'Chương 2' })
+    await p.getByText('Không có câu nào phù hợp').waitFor()
+    await fits('setup')
+
+    for (const round of [1, 2]) {
+      await p.goto(bank, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: 'Ôn 5 câu sai', exact: true }).click()
+      for (let i = 0; i < 5; i++) {
+        await p.getByText(`Câu ${i + 1} / 5`).waitFor()
+        await p.locator('button').filter({ hasText: 'Hai' }).click()
+        await p.getByRole('button', { name: 'Kiểm tra đáp án' }).click()
+        await p.getByRole('button', { name: i < 4 ? 'Câu tiếp' : 'Hoàn thành' }).click()
+      }
+      await p.waitForURL('**/result/*')
+      if (round === 1) await p.getByText('10 / 10 điểm', { exact: true }).waitFor()
+    }
+    await p.goto(bank, { waitUntil: 'networkidle' })
+    await rows.first().waitFor()
+    if (await p.getByRole('button', { name: /câu sai/ }).count()) throw new Error('The review list should be empty')
+    await expectRow(0, 'Chương 1', 'Trả lời đúng 66,7%')
+
+    // 5 wrong + 10 right in chapter 1, 5 right elsewhere: 15 of 20
+    await p.goto(`${BASE}/stats`, { waitUntil: 'networkidle' })
+    const subjects = p.getByRole('region', { name: 'Ngân hàng đề theo môn' })
+    await subjects.getByText(subject).waitFor()
+    if (!(await subjects.innerText()).includes('Trả lời đúng 75%')) throw new Error(await subjects.innerText())
+    await fits('stats')
+    for (const [path, name] of [['/', 'home'], ['/library', 'library']]) {
+      await p.goto(BASE + path, { waitUntil: 'networkidle' })
+      await p.getByText(/^Đề nhiều chương/).first().waitFor()
+      await fits(name)
+    }
+    await phone.close()
+  })
+
   if (pageErrors.length > 0) throw new Error('Page errors: ' + pageErrors.join('; '))
   console.log('\nAll Question Bank & Exam Engine E2E checks passed.')
 } finally {
