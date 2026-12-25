@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
@@ -9,6 +9,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import NotFound from '../NotFound'
 import { useAsync } from '../../hooks/useAsync'
 import { useSessionSaver } from '../../hooks/useSessionSaver'
+import { useQuestionScope } from './QuestionScope'
 import { t } from '../../i18n/vi'
 import { getQuestionBank, listBankProgress, listBankQuestions } from '../../store/questionBanks'
 import {
@@ -23,7 +24,7 @@ import {
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
-import { countAnswered, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
+import { countAnswered, selectExamQuestions } from '../../lib/examEngine'
 import type { ExamSession } from '../../lib/questionSchema'
 
 function formatClock(ms: number): string {
@@ -55,10 +56,7 @@ export default function MockExam() {
   const questionTopRef = useRef<HTMLDivElement>(null)
 
   // Setup state
-  const [scope, setScope] = useState<ExamScope>('all')
-  const [rangeStart, setRangeStart] = useState(1)
-  const [rangeEnd, setRangeEnd] = useState(50)
-  const [chapter, setChapter] = useState('')
+  const questionScope = useQuestionScope(questions, progress)
   const [count, setCount] = useState(0)
   const [durationMinutes, setDurationMinutes] = useState(30)
   const [shuffleQuestions, setShuffleQuestions] = useState(false)
@@ -93,12 +91,6 @@ export default function MockExam() {
       }
     },
   })
-
-  const chapters = useMemo(() => {
-    const s = new Set<string>()
-    for (const q of questions) if (q.chapter) s.add(q.chapter)
-    return [...s]
-  }, [questions])
 
   const doSubmit = useCallback(
     async (sessionId: string, opts?: { merge?: boolean }) => {
@@ -219,15 +211,12 @@ export default function MockExam() {
   const start = async (replace = false) => {
     if (!bank) return
     setSetupError('')
-    if (scope === 'chapter' && !chapter) {
+    if (questionScope.needsChapter) {
       setSetupError(t.exam.selectChapterError)
       return
     }
     const { snapshots, excludedUngradableCount } = selectExamQuestions(questions, progress, {
-      scope,
-      rangeStart,
-      rangeEnd,
-      chapter,
+      ...questionScope.filter,
       count: count > 0 ? count : undefined,
       shuffleQuestions,
       shuffleOptions,
@@ -351,69 +340,7 @@ export default function MockExam() {
               </p>
             )}
             <div className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="exam-scope" className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
-                <select
-                  id="exam-scope"
-                  aria-label={t.exam.scope}
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as ExamScope)}
-                  className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-sm font-semibold"
-                >
-                  <option value="all">{t.exam.scopeAll} ({questions.length})</option>
-                  <option value="range">{t.exam.scopeRange}</option>
-                  {chapters.length > 0 && <option value="chapter">{t.exam.scopeChapter}</option>}
-                  <option value="wrong">{t.exam.scopeWrong}</option>
-                  <option value="flagged">{t.exam.scopeFlagged}</option>
-                </select>
-              </div>
-
-              {scope === 'range' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="exam-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
-                    <NumberInput
-                      id="exam-range-start"
-                      min={1}
-                      max={questions.length}
-                      value={rangeStart}
-                      emptyValue={1}
-                      onValueChange={setRangeStart}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="exam-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
-                    <NumberInput
-                      id="exam-range-end"
-                      min={1}
-                      max={questions.length}
-                      value={rangeEnd}
-                      emptyValue={questions.length}
-                      onValueChange={setRangeEnd}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {scope === 'chapter' && (
-                <div>
-                  <label htmlFor="exam-chapter" className="mb-1 block text-xs font-semibold">Chọn chương</label>
-                  <select
-                    id="exam-chapter"
-                    aria-label="Chọn chương"
-                    value={chapter}
-                    onChange={(e) => setChapter(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm"
-                  >
-                    <option value="">— Chọn chương —</option>
-                    {chapters.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              {questionScope.fields('exam')}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>

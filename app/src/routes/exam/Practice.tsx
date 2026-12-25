@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ModeChrome, ModeLoading } from '../../components/study/ModeChrome'
 import { MathText } from '../../components/MathText'
@@ -11,6 +11,7 @@ import NotFound from '../NotFound'
 import { useAsync } from '../../hooks/useAsync'
 import { useKeyboard } from '../../hooks/useKeyboard'
 import { useSessionSaver } from '../../hooks/useSessionSaver'
+import { useQuestionScope } from './QuestionScope'
 import { t } from '../../i18n/vi'
 import { getQuestionBank, listBankProgress, listBankQuestions } from '../../store/questionBanks'
 import {
@@ -24,7 +25,7 @@ import {
   submitExamSession,
   subscribeSessionSync,
 } from '../../store/examSessions'
-import { countAnswered, gradeQuestion, selectExamQuestions, type ExamScope } from '../../lib/examEngine'
+import { countAnswered, gradeQuestion, selectExamQuestions } from '../../lib/examEngine'
 import type { ExamSession, QuestionId } from '../../lib/questionSchema'
 
 export default function Practice() {
@@ -66,21 +67,12 @@ export default function Practice() {
   const [excludedNotice, setExcludedNotice] = useState(0)
 
   // Setup state
-  const [scope, setScope] = useState<ExamScope>('all')
-  const [rangeStart, setRangeStart] = useState(1)
-  const [rangeEnd, setRangeEnd] = useState(50)
-  const [chapter, setChapter] = useState('')
+  const questionScope = useQuestionScope(questions, progress)
   const [count, setCount] = useState(0)
   const [shuffleQuestions, setShuffleQuestions] = useState(false)
   const [shuffleOptions, setShuffleOptions] = useState(false)
   const [showExplanation, setShowExplanation] = useState(true)
   const [setupError, setSetupError] = useState('')
-
-  const chapters = useMemo(() => {
-    const s = new Set<string>()
-    for (const q of questions) if (q.chapter) s.add(q.chapter)
-    return [...s]
-  }, [questions])
 
   // On mount: always inspect existing active practice session first.
   // If arriving from "Làm lại câu sai", consume location.state immediately so F5 reload
@@ -169,15 +161,12 @@ export default function Practice() {
   const start = async (replace = false) => {
     if (!bank) return
     setSetupError('')
-    if (scope === 'chapter' && !chapter) {
+    if (questionScope.needsChapter) {
       setSetupError(t.exam.selectChapterError)
       return
     }
     const { snapshots, excludedUngradableCount } = selectExamQuestions(questions, progress, {
-      scope,
-      rangeStart,
-      rangeEnd,
-      chapter,
+      ...questionScope.filter,
       count: count > 0 ? count : undefined,
       shuffleQuestions,
       shuffleOptions,
@@ -379,70 +368,7 @@ export default function Practice() {
               </p>
             )}
             <div className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="practice-scope" className="mb-1.5 block text-sm font-semibold">{t.exam.scope}</label>
-                <select
-                  id="practice-scope"
-                  aria-label={t.exam.scope}
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as ExamScope)}
-                  className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2.5 text-sm font-semibold"
-                >
-                  <option value="all">{t.exam.scopeAll} ({questions.length})</option>
-                  <option value="range">{t.exam.scopeRange}</option>
-                  {chapters.length > 0 && <option value="chapter">{t.exam.scopeChapter}</option>}
-                  <option value="unseen">{t.exam.scopeUnseen}</option>
-                  <option value="wrong">{t.exam.scopeWrong}</option>
-                  <option value="flagged">{t.exam.scopeFlagged}</option>
-                </select>
-              </div>
-
-              {scope === 'range' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="practice-range-start" className="mb-1 block text-xs font-semibold">{t.exam.rangeFrom}</label>
-                    <NumberInput
-                      id="practice-range-start"
-                      min={1}
-                      max={questions.length}
-                      value={rangeStart}
-                      emptyValue={1}
-                      onValueChange={setRangeStart}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="practice-range-end" className="mb-1 block text-xs font-semibold">{t.exam.rangeTo}</label>
-                    <NumberInput
-                      id="practice-range-end"
-                      min={1}
-                      max={questions.length}
-                      value={rangeEnd}
-                      emptyValue={questions.length}
-                      onValueChange={setRangeEnd}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {scope === 'chapter' && (
-                <div>
-                  <label htmlFor="practice-chapter" className="mb-1 block text-xs font-semibold">Chọn chương</label>
-                  <select
-                    id="practice-chapter"
-                    aria-label="Chọn chương"
-                    value={chapter}
-                    onChange={(e) => setChapter(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--oq-line)] bg-[var(--oq-surface)] px-3 py-2 text-sm"
-                  >
-                    <option value="">— Chọn chương —</option>
-                    {chapters.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              {questionScope.fields('practice')}
 
               <div>
                 <label htmlFor="practice-count" className="mb-1 block text-sm font-semibold">
@@ -698,7 +624,7 @@ export default function Practice() {
               {t.exam.resumeExisting}
             </Button>
             <Button variant="danger" onClick={() => void startPendingRetry()}>
-              {t.exam.startRetryAnyway}
+              {t.exam.startRetryAnyway(pendingRetry?.ids.length ?? 0)}
             </Button>
           </>
         }
@@ -708,6 +634,7 @@ export default function Practice() {
             {t.exam.retryConfirmBody(
               countAnswered(pendingRetry.existing),
               pendingRetry.existing.questions.length,
+              pendingRetry.ids.length,
             )}
           </p>
         )}

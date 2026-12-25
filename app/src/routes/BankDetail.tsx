@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Page } from '../components/layout/AppShell'
 import { MathText } from '../components/MathText'
+import { TopicProgress } from '../components/TopicProgress'
 import { Button, ButtonLink, IconButton } from '../components/ui/Button'
 import { Input, Textarea } from '../components/ui/Input'
 import { Menu } from '../components/ui/Menu'
@@ -27,7 +28,9 @@ import {
   upsertQuestion,
 } from '../store/questionBanks'
 import { getActiveSessionForBank } from '../store/examSessions'
-import { countAnswered, formatScore10 } from '../lib/examEngine'
+import { chapterStats, reviewQuestionIds, summarizeQuestions } from '../lib/bankStats'
+import { countAnswered, formatScore10, percentCorrect } from '../lib/examEngine'
+import { REVIEW_STREAK } from '../lib/review'
 import { download, slugify } from '../lib/exportSet'
 import { formatRelative } from '../lib/format'
 import { fold } from '../lib/search'
@@ -57,6 +60,7 @@ export default function BankDetail() {
     [id],
   )
   const [showAllAttempts, setShowAllAttempts] = useState(false)
+  const [showAllChapters, setShowAllChapters] = useState(false)
   const { value: activeSession, refresh: refreshActive } = useAsync(() => getActiveSessionForBank(id), [id])
   const { value: folders = [] } = useAsync(listFolders, [])
 
@@ -115,29 +119,23 @@ export default function BankDetail() {
   const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   const stats = useMemo(() => {
-    const gradable = questions.filter(isQuestionGradable).length
-    let answered = 0
-    let correct = 0
-    let wrong = 0
-    let flagged = 0
-    if (progress) {
-      for (const p of progress.values()) {
-        if (p.attempts > 0) answered++
-        if (p.status === 'correct') correct++
-        if (p.status === 'wrong') wrong++
-        if (p.flagged) flagged++
-      }
-    }
+    const rows = progress ?? new Map<string, QuestionProgress>()
+    const summary = summarizeQuestions(questions, rows)
+    const gradable = questions.filter(isQuestionGradable)
+    const correct = gradable.filter((q) => rows.get(q.id)?.status === 'correct').length
     return {
-      gradable,
-      ungradable: questions.length - gradable,
-      answered,
+      ...summary,
+      ungradable: questions.length - summary.total,
       correct,
-      wrong,
-      flagged,
-      percent: gradable === 0 ? 0 : Math.round((correct / gradable) * 100),
+      flagged: questions.filter((q) => rows.get(q.id)?.flagged).length,
+      percent: percentCorrect(correct, summary.total),
+      reviewIds: reviewQuestionIds(questions, rows),
+      chapters: chapterStats(questions, rows),
     }
   }, [questions, progress])
+
+  const practise = (retryQuestionIds: string[]) =>
+    navigate(`/bank/${id}/practice`, { state: { retryQuestionIds } })
 
   if (loading) return <Page />
   if (!bank) return <NotFound />
@@ -355,18 +353,31 @@ export default function BankDetail() {
         </div>
       </div>
 
-      {stats.answered > 0 && (
+      {(stats.done > 0 || stats.flagged > 0) && (
         <div className="mt-5 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-5 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
             <span>
-              Đúng {stats.correct}/{stats.gradable} câu
+              {t.banks.correctOf(stats.correct, stats.total)}
             </span>
             <span className="text-[var(--oq-text-soft)]">
-              Đã làm {stats.answered} · Sai {stats.wrong}
-              {stats.flagged > 0 && ` · Đánh dấu ${stats.flagged}`}
+              {[
+                t.banks.doneCount(stats.done),
+                ...(stats.review > 0 ? [t.stats.toReview(stats.review)] : []),
+                ...(stats.flagged > 0 ? [t.banks.flaggedCount(stats.flagged)] : []),
+              ].join(' · ')}
             </span>
           </div>
           <ProgressBar className="mt-2" value={stats.percent} color="var(--color-mint)" />
+          {stats.review > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="min-w-0 flex-1 basis-60 text-[13px] text-[var(--oq-text-soft)]">
+                {t.banks.reviewRule(REVIEW_STREAK)}
+              </p>
+              <Button size="sm" onClick={() => practise(stats.reviewIds)}>
+                {t.banks.reviewWrong(stats.review)}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -405,6 +416,53 @@ export default function BankDetail() {
           <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{t.banks.mockExamDesc}</p>
         </Link>
       </div>
+
+      {stats.answers > 0 && stats.chapters.some((c) => c.chapter) && (
+        <section className="mt-8" aria-labelledby="by-chapter">
+          <h2 id="by-chapter" className="text-base font-bold">{t.banks.byChapter}</h2>
+          <p className="mt-0.5 text-[13px] text-[var(--oq-text-soft)]">{t.banks.byChapterHint}</p>
+          <ul className="mt-2 space-y-2">
+            {(showAllChapters ? stats.chapters : stats.chapters.slice(0, 5)).map((c) => {
+              const name = c.chapter || t.banks.noChapter
+              return (
+                <li
+                  key={c.chapter}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-[var(--oq-line)] bg-[var(--oq-surface)] px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1 basis-60">
+                    <p className="text-sm font-semibold wrap-anywhere">{name}</p>
+                    <TopicProgress stats={c} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {c.review > 0 && (
+                      <Button
+                        size="sm"
+                        aria-label={t.banks.reviewChapterLabel(c.review, name)}
+                        onClick={() => practise(c.reviewIds)}
+                      >
+                        {t.banks.reviewWrong(c.review)}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={t.banks.practiceChapterLabel(name)}
+                      onClick={() => practise(c.questionIds)}
+                    >
+                      {t.banks.practiceChapter}
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          {!showAllChapters && stats.chapters.length > 5 && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllChapters(true)}>
+              {t.banks.showAllChapters(stats.chapters.length)}
+            </Button>
+          )}
+        </section>
+      )}
 
       {attempts.length > 0 && (
         <section className="mt-8">

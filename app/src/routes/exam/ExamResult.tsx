@@ -9,7 +9,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { t } from '../../i18n/vi'
 import { getExamAttempt } from '../../store/questionBanks'
 import { formatScore10, getWrongQuestionIds, gradeQuestion } from '../../lib/examEngine'
-import { formatMs } from '../../lib/format'
+import { formatMs, formatPercent } from '../../lib/format'
 
 type ResultFilter = 'all' | 'wrong' | 'unanswered' | 'flagged'
 
@@ -46,7 +46,7 @@ export default function ExamResult() {
           {t.exam.score10(formatScore10(attempt.rawScore10))}
         </h1>
         <p className="mt-1 text-sm text-[var(--oq-text-soft)]">
-          Tỷ lệ đúng: <strong>{attempt.accuracyPercent}%</strong> · Thời gian:{' '}
+          Tỷ lệ đúng: <strong>{formatPercent(attempt.accuracyPercent)}</strong> · Thời gian:{' '}
           <strong>
             {attempt.durationMs < 60_000
               ? `${(attempt.durationMs / 1000).toFixed(1).replace('.', ',')} giây`
