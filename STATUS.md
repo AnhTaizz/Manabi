@@ -1,6 +1,40 @@
 # Trạng thái Manabi
 
-**MNB-007 (ôn tập ngắt quãng) đang làm trên nhánh `feat/mnb-007-spaced-review`.** MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-007 (ôn tập ngắt quãng) đã xong trên nhánh `feat/mnb-007-spaced-review`, chờ chủ dự án duyệt.** Chưa push, chưa merge. MNB-006 đã merge vào `main` (`b345b1b`, PR #4). Chưa deploy. Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## MNB-007, ngày 2026-12-25
+
+Yêu cầu đã duyệt và nghiên cứu tham khảo ở [prompts/MNB-007.md](prompts/MNB-007.md).
+
+- **Lịch ôn cho thẻ:** nhớ đúng khi đến hạn thì hẹn lại sau 1, 3, 7, 14, 30, 60 rồi 120 ngày. Sai thì hẹn ngày mai và đi lại từ đầu. Học dồn trong một buổi không đẩy lịch đi xa.
+- **Chỉ tự nhớ mới đẩy lịch:** câu tự viết và nút "Đã nhớ" được tính. Chọn phương án và nối cặp thì không. Nghe và viết, Gravity chỉ tạo lịch cho thẻ mới; Ghép cặp không ghi lịch.
+- **Ôn hôm nay:** trang chủ báo số thẻ đến hạn từ mọi bộ. Buổi ôn trộn các bộ, tự viết hoặc lật thẻ, thẻ quên được hỏi lại tới khi đúng. Mỗi buổi 10, 20 hoặc 50 thẻ, xong thì ôn tiếp được.
+- **Câu hỏi thi:** cùng các mốc ngày. Trang ngân hàng đề có nút "Ôn N câu đến hạn", luyện tập và thi thử có bộ lọc "Đến hạn ôn". Danh sách "câu sai" giữ luật đúng 2 lần liên tiếp.
+- **Hai thẻ cùng mặt hỏi:** gõ đáp án của thẻ nào cũng được tính đúng, và vẫn hiện đáp án của thẻ đang hỏi.
+
+**Dữ liệu:** thêm trường không bắt buộc `review` vào `progress` và `questionProgress`, thêm cài đặt `reviewSize` và `reviewBy`, không tăng phiên bản database. Thẻ và câu đã học từ trước được suy lịch từ lần học gần nhất. Trên Chrome, dữ liệu và tệp sao lưu dùng qua lại được với bản `main`. Nếu quay về bản `main` để học, lịch ôn đã lưu không được cập nhật trong thời gian đó.
+
+**File chính:** `lib/schedule.ts`, `lib/scheduler.ts`, `lib/review.ts`, `lib/grade.ts`, `lib/buildTest.ts`, `lib/examEngine.ts`, `lib/backup.ts`, `store/progress.ts`, `store/review.ts`, `store/examSessions.ts`, `routes/` (`Review`, `Home`, `Settings`, `BankDetail`, `exam/QuestionScope`, các chế độ trong `modes/`), `components/` (`study/WrittenAnswer`, `study/ModeChrome`, `layout/AppShell`), `i18n/vi.ts` (đều trong `app/src/`), cùng `app/e2e/review.mjs` và các tệp test.
+
+Kết quả trên commit mã `4bc6f94`:
+
+| Kiểm tra | Kết quả | Chi tiết |
+|---|---|---|
+| `npx oxlint --deny-warnings`, `npx tsc -b`, `npx vite build` | Đạt | 0 cảnh báo lint |
+| `npx vitest run --shard=1/2` và `2/2`, `--maxWorkers=2` | Đạt | 485/485 test, 55 tệp; không đổi assertion cũ nào |
+| `node tools/browser.mjs` (journey, persistence, modes, flows, share, mobile) | Đạt | 6/6 nhóm, chạy lần lượt |
+| `node tools/sample-browser.mjs`, `node tools/verify.mjs --samples-only` | Đạt | |
+| `node app/e2e/exam.mjs`, `node app/e2e/language.mjs` | Đạt | 7/7 và 6/6 kịch bản |
+| `node app/e2e/review.mjs` (mới) | Đạt | 9/9 kịch bản, dời ngày trong trình duyệt |
+| Dữ liệu và sao lưu qua lại với bản `main` trên Chrome | Đạt | |
+
+**Đã gặp khi kiểm tra:** hai lỗi trong buổi ôn, đã sửa và có test: một lần lưu hỏng làm các câu sau không được lưu, và đổi cách ôn ngay sau khi trả lời sai làm thẻ không còn bị tính là quên.
+
+**Chưa chạy:** iPhone và Android thật, trình đọc màn hình, phóng to 200%. Việc dùng qua nhiều ngày mới được thử bằng cách dời ngày trong trình duyệt.
+
+**Giới hạn:** các mốc ngày là lựa chọn hợp lý dựa trên nghiên cứu, không phải con số tối ưu cho từng người. Mới tham khảo tóm tắt các bài nghiên cứu, chưa đọc toàn văn.
+
+**Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Bộ thẻ đã học trước hôm nay sẽ hiện ở "Ôn hôm nay" trên trang chủ. Bộ thẻ mới thì học hôm nay, ngày mai mở lại.
 
 ## MNB-006, ngày 2026-12-25
 
