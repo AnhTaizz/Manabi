@@ -46,6 +46,30 @@ try {
     same(await filled(), ['dog', 'cat', 'bird'], 'Terms')
   })
 
+  await check('romaji beside kana is left out, said so, and all of it fits small screens', async () => {
+    const paste = '| Từ | Kana | Romaji | Nghĩa |\n|---|---|---|---|\n| 学校 | がっこう | gakkou | Trường học |\n| 先生 | せんせい | sensei | Giáo viên |'
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 200 }]) {
+      await p.setViewportSize(viewport)
+      await p.goto(`${BASE}/create?import=1`, { waitUntil: 'networkidle' })
+      await p.evaluate(() => sessionStorage.clear())
+      await p.goto(`${BASE}/create?import=1`, { waitUntil: 'networkidle' })
+      await p.getByLabel('Dữ liệu cần nhập').fill(paste)
+      const tidy = p.getByRole('button', { name: 'Chuyển thành thẻ' })
+      await tidy.click()
+      const go = p.getByRole('button', { name: 'Nhập 2 thẻ', exact: true })
+      await go.waitFor()
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/romaji-${viewport.width}.png` })
+      must(await p.getByRole('dialog').getByText('Cột romaji được bỏ vì đã có kana.').isVisible(), 'Nothing says that romaji was left out')
+      must(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflows at ${viewport.width}`)
+      await go.click()
+      await p.getByRole('dialog').waitFor({ state: 'detached' })
+      same(await filled(), ['学校', '先生'], 'Terms')
+      same(await p.getByLabel(/^Cách đọc /).evaluateAll((all) => all.map((e) => e.value).filter(Boolean)), ['がっこう', 'せんせい'], 'Readings')
+    }
+    await p.setViewportSize({ width: 1366, height: 768 })
+    await importText('dog\tcon chó\ncat\tcon mèo\nbird\tcon chim', 3)
+  })
+
   await check('typing in the middle of a word keeps the caret there', async () => {
     const at = (await terms()).indexOf('bird') + 1
     const input = field('Thuật ngữ', at)
