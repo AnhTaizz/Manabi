@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion, Reorder, useDragControls } from 'motion/react'
 import { Page } from '../components/layout/AppShell'
@@ -62,39 +72,73 @@ function missingField(terms: readonly Term[]): string | null {
   return term ? fieldId(term.id, term.term.trim() ? 'definition' : 'term') : null
 }
 
+interface RowActions {
+  change: (termId: string, changes: Partial<Term>) => void
+  remove: (termId: string) => void
+  enter: (termId: string, side: Side) => void
+  reorder: (termIds: string[]) => void
+}
+
+/** The cards by id, for each row to follow its own. */
+function createTermStore() {
+  let byId: ReadonlyMap<string, Term> = new Map()
+  const listeners = new Set<() => void>()
+  return {
+    get: (termId: string) => byId.get(termId),
+    set: (terms: readonly Term[]) => {
+      byId = new Map(terms.map((term) => [term.id, term]))
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+type TermStore = ReturnType<typeof createTermStore>
+
 function CardRow({
-  term,
+  term: given,
+  store,
   index,
-  set,
+  only,
+  termLang,
+  defLang,
+  readingLang,
   flagged,
   autoFocus,
   withReading,
-  onChange,
-  onRemove,
-  onEnter,
+  actions,
 }: {
+  /** As it was when the list was drawn. The store has what was typed since. */
   term: Term
+  store: TermStore
   index: number
-  set: StudySet
+  /** The last card left cannot be removed. */
+  only: boolean
+  termLang: string
+  defLang: string
+  readingLang: string
   /** It arrived without one of its sides, so say which. */
   flagged: boolean
   autoFocus: boolean
   withReading: boolean
-  onChange: (changes: Partial<Term>) => void
-  onRemove: () => void
-  onEnter: (side: Side) => void
+  /** The same object for as long as the editor is open. */
+  actions: RowActions
 }) {
+  const term = useSyncExternalStore(store.subscribe, () => store.get(given.id)) ?? given
+  const onChange = (changes: Partial<Term>) => actions.change(term.id, changes)
   const enter = (side: Side) => (e: KeyboardEvent) => {
     // In a side with several lines Enter is one more line.
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-    if (!(e.target instanceof HTMLTextAreaElement)) onEnter(side)
+    if (!(e.target instanceof HTMLTextAreaElement)) actions.enter(term.id, side)
   }
   // Dragging starts from the handle only. With the whole card draggable, a
   // finger on the list moved cards instead of scrolling the page.
   const drag = useDragControls()
   return (
     <Reorder.Item
-      value={term}
+      value={term.id}
       dragListener={false}
       dragControls={drag}
       initial={{ opacity: 0, y: -8 }}
@@ -118,8 +162,8 @@ function CardRow({
           id={removeId(term.id)}
           label={t.editor.removeCard(index + 1)}
           size="sm"
-          onClick={onRemove}
-          disabled={set.terms.length <= 1}
+          onClick={() => actions.remove(term.id)}
+          disabled={only}
         >
           <IconTrash width={16} height={16} />
         </IconButton>
@@ -128,7 +172,7 @@ function CardRow({
         <UnderlineInput
           id={fieldId(term.id, 'term')}
           value={term.term}
-          lang={set.termLang}
+          lang={termLang}
           autoFocus={autoFocus}
           onChange={(e) => onChange({ term: e.target.value })}
           onKeyDown={enter('term')}
@@ -140,7 +184,7 @@ function CardRow({
         <UnderlineInput
           id={fieldId(term.id, 'definition')}
           value={term.definition}
-          lang={set.defLang}
+          lang={defLang}
           onChange={(e) => onChange({ definition: e.target.value })}
           onKeyDown={enter('definition')}
           caption={t.common.definition}
@@ -151,7 +195,7 @@ function CardRow({
         {withReading && (
           <UnderlineInput
             value={term.reading ?? ''}
-            lang={set[LANGUAGE_KEY[readingSide(set)]]}
+            lang={readingLang}
             onChange={(e) => onChange({ reading: e.target.value })}
             onKeyDown={enter('definition')}
             caption={t.common.reading}
@@ -161,6 +205,92 @@ function CardRow({
         )}
       </div>
     </Reorder.Item>
+  )
+}
+
+interface CardListProps {
+  terms: Term[]
+  store: TermStore
+  termLang: string
+  defLang: string
+  readingLang: string
+  flagged: ReadonlySet<string>
+  addedId: string
+  withReading: boolean
+  actions: RowActions
+}
+
+/**
+ * Drawn again when cards come, go or move, but not for what is typed in one:
+ * with hundreds of cards, that made every key lag. Rows follow the store for that.
+ */
+const CardList = memo(
+  function CardList({ terms, addedId, flagged, actions, ...shared }: CardListProps) {
+    return (
+      <Reorder.Group
+        axis="y"
+        values={terms.map((term) => term.id)}
+        onReorder={actions.reorder}
+        className="mt-6 space-y-3"
+      >
+        <AnimatePresence initial={false}>
+          {terms.map((term, index) => (
+            <CardRow
+              key={term.id}
+              term={term}
+              index={index}
+              only={terms.length <= 1}
+              flagged={flagged.has(term.id)}
+              autoFocus={term.id === addedId}
+              actions={actions}
+              {...shared}
+            />
+          ))}
+        </AnimatePresence>
+      </Reorder.Group>
+    )
+  },
+  ({ terms: before, ...prev }, { terms: after, ...next }) =>
+    before.length === after.length &&
+    before.every((term, i) => term.id === after[i].id) &&
+    (Object.keys(next) as (keyof typeof next)[]).every((key) => prev[key] === next[key]),
+)
+
+/** What the rows need, kept the same from one render of the editor to the next. */
+function useRows(terms: readonly Term[], handlers: RowActions) {
+  const latest = useRef(handlers)
+  const [store] = useState(createTermStore)
+  const [actions] = useState<RowActions>(() => ({
+    change: (termId, changes) => latest.current.change(termId, changes),
+    remove: (termId) => latest.current.remove(termId),
+    enter: (termId, side) => latest.current.enter(termId, side),
+    reorder: (termIds) => latest.current.reorder(termIds),
+  }))
+  useLayoutEffect(() => {
+    latest.current = handlers
+  })
+  // Before the browser paints, so a field never shows less than what was typed.
+  useLayoutEffect(() => store.set(terms), [store, terms])
+  return { store, actions }
+}
+
+function Cards({
+  set,
+  handlers,
+  ...rest
+}: { set: StudySet; handlers: RowActions } & Pick<
+  CardListProps,
+  'flagged' | 'addedId' | 'withReading'
+>) {
+  return (
+    <CardList
+      terms={set.terms}
+      termLang={set.termLang}
+      defLang={set.defLang}
+      readingLang={set[LANGUAGE_KEY[readingSide(set)]]}
+      {...useRows(set.terms, handlers)}
+      {...rest}
+    />
   )
 }
 
@@ -350,6 +480,12 @@ function Editor({ id }: { id: string | undefined }) {
       terms.map((term) => (term.id === termId ? { ...term, ...changes } : term)),
     )
 
+  const reorder = (termIds: string[]) =>
+    patchTerms((terms) => {
+      const place = new Map(termIds.map((termId, i) => [termId, i]))
+      return [...terms].sort((a, b) => (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0))
+    })
+
   const chooseLanguage = (side: Side, code: string) =>
     edit((current) => ({
       set: { ...current.set, [LANGUAGE_KEY[side]]: code },
@@ -364,6 +500,8 @@ function Editor({ id }: { id: string | undefined }) {
 
   const removeTerm = (termId: string) => {
     const index = set.terms.findIndex((term) => term.id === termId)
+    // A card that is fading out still answers clicks.
+    if (index < 0) return
     const neighbour = set.terms[index + 1] ?? set.terms[index - 1]
     if (neighbour) focusNext.current = { id: removeId(neighbour.id), block: 'nearest' }
     edit((current) => {
@@ -395,9 +533,11 @@ function Editor({ id }: { id: string | undefined }) {
   }
 
   /** Enter goes to the next side still missing, or adds a card after the last one. */
-  const onEnter = (index: number, side: Side) => {
+  const onEnter = (termId: string, side: Side) => {
+    const index = set.terms.findIndex((term) => term.id === termId)
+    if (index < 0) return
     const rest = set.terms.slice(index + 1).filter((term) => flagged.has(term.id))
-    const next = flagged.has(set.terms[index].id) ? missingField(rest) : null
+    const next = flagged.has(termId) ? missingField(rest) : null
     const field = next && document.getElementById(next)
     if (field) {
       field.focus({ preventScroll: true })
@@ -528,29 +668,13 @@ function Editor({ id }: { id: string | undefined }) {
         ))}
       </div>
 
-      <Reorder.Group
-        axis="y"
-        values={set.terms}
-        onReorder={(terms) => patchTerms(() => terms)}
-        className="mt-6 space-y-3"
-      >
-        <AnimatePresence initial={false}>
-          {set.terms.map((term, index) => (
-            <CardRow
-              key={term.id}
-              term={term}
-              index={index}
-              set={set}
-              flagged={flagged.has(term.id)}
-              autoFocus={term.id === addedId}
-              withReading={withReading}
-              onChange={(changes) => patchTerm(term.id, changes)}
-              onRemove={() => removeTerm(term.id)}
-              onEnter={(side) => onEnter(index, side)}
-            />
-          ))}
-        </AnimatePresence>
-      </Reorder.Group>
+      <Cards
+        set={set}
+        flagged={flagged}
+        addedId={addedId}
+        withReading={withReading}
+        handlers={{ change: patchTerm, remove: removeTerm, enter: onEnter, reorder }}
+      />
 
       <motion.button
         type="button"
