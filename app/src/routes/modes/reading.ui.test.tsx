@@ -45,13 +45,13 @@ describe('readings while studying', () => {
     await seedSet({
       termLang: 'ja-JP',
       defLang: 'vi-VN',
-      terms: ['a', 'b', 'c', 'd'].map((id) => ({ ...SCHOOL, id, definition: `Nghĩa ${id}` })),
+      terms: ['a', 'b', 'c', 'd'].map((id) => ({ ...SCHOOL, id, term: `学校${id}`, definition: `Nghĩa ${id}` })),
     })
     const user = userEvent.setup()
     renderAtSetRoute(<Learn />, 'learn')
     await screen.findByTestId('prompt')
     expect(screen.queryByText('がっこう')).toBeNull()
-    await user.click(screen.getByRole('button', { name: /Nghĩa a/ }))
+    await user.click(screen.getAllByRole('button', { name: /Nghĩa/ })[0])
     expect(await screen.findByText('がっこう')).toBeInTheDocument()
   })
 
