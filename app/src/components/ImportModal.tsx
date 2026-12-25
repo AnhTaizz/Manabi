@@ -210,7 +210,7 @@ export function ImportModal({
       </details>
       <Textarea
         rows={7}
-        className="short:h-28"
+        className="short:h-28 tiny:h-20"
         value={text}
         onChange={(e) => {
           setText(e.target.value)
