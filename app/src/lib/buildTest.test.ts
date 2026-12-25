@@ -143,6 +143,37 @@ describe('buildTest', () => {
     }
   })
 
+  it('never offers a second right answer or the same choice twice', () => {
+    const twins: Term[] = [
+      ['cat', 'con mèo'],
+      ['kitty', 'Con mèo '],
+      ['bank', 'ngân hàng'],
+      ['bank', 'bờ sông'],
+      ['dog', 'con chó'],
+      ['hound', 'con chó'],
+    ].map(([term, definition], i) => ({ id: `w${i}`, term, definition, starred: false }))
+    const types = { written: false, choice: true, trueFalse: true, matching: false }
+    for (let round = 0; round < 40; round++) {
+      for (const question of buildTest(twins, config({ questionCount: 6, types }))) {
+        if (question.type === 'choice') {
+          const shown = question.choices.map((c) => c.definition.trim().toLowerCase())
+          expect(new Set(shown).size).toBe(shown.length)
+          expect(question.choices.filter((c) => c.term === question.term.term)).toHaveLength(1)
+        }
+        if (question.type === 'trueFalse' && !question.isTrue) {
+          const right = twins.filter((c) => c.term === question.prompt).map((c) => c.definition)
+          expect(right).not.toContain(question.shown)
+        }
+      }
+    }
+  })
+
+  it('asks in writing when every other card would be right too', () => {
+    const same = Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, term: `t${i}`, definition: 'x', starred: false }))
+    const types = { written: false, choice: true, trueFalse: false, matching: false }
+    expect(buildTest(same, config({ types })).map((q) => q.type)).toEqual(Array(4).fill('written'))
+  })
+
   it('returns nothing when no type is enabled or there are no terms', () => {
     expect(
       buildTest(terms, config({ types: { written: false, choice: false, trueFalse: false, matching: false } })),

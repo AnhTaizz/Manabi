@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
@@ -12,6 +12,7 @@ import { useStopwatch } from '../../hooks/useStopwatch'
 import { loadModeStats, recordModeStats } from '../../store/progress'
 import { useAsync } from '../../hooks/useAsync'
 import { sample, shuffle } from '../../lib/shuffle'
+import { sameText } from '../../lib/buildTest'
 import { formatMs } from '../../lib/format'
 import type { Term } from '../../lib/types'
 
@@ -20,18 +21,16 @@ const WRONG_PENALTY_MS = 1000
 
 interface Tile {
   key: string
-  termId: string
   text: string
   side: 'term' | 'definition'
 }
 
 type Phase = 'ready' | 'playing' | 'done'
 
-function buildTiles(terms: readonly Term[]): Tile[] {
-  const picked = sample(terms, Math.min(GRID_PAIRS, terms.length))
+function buildTiles(picked: readonly Term[]): Tile[] {
   const tiles = picked.flatMap((term) => [
-    { key: `${term.id}-t`, termId: term.id, text: term.term, side: 'term' as const },
-    { key: `${term.id}-d`, termId: term.id, text: term.definition, side: 'definition' as const },
+    { key: `${term.id}-t`, text: term.term, side: 'term' as const },
+    { key: `${term.id}-d`, text: term.definition, side: 'definition' as const },
   ])
   return shuffle(tiles)
 }
@@ -44,6 +43,8 @@ export default function Match() {
 
   const [phase, setPhase] = useState<Phase>('ready')
   const [tiles, setTiles] = useState<Tile[]>([])
+  /** Cards still on the board. Two may share words, so tiles are matched by what they say. */
+  const [cards, setCards] = useState<Term[]>([])
   const [selected, setSelected] = useState<Tile | null>(null)
   const [cleared, setCleared] = useState<Set<string>>(new Set())
   const [wrongPair, setWrongPair] = useState<string[]>([])
@@ -54,14 +55,13 @@ export default function Match() {
   const { elapsed, reset, penalize } = useStopwatch(phase === 'playing')
   const best = stats?.get('match')?.bestMs
 
-  const remaining = useMemo(
-    () => tiles.filter((t) => !cleared.has(t.termId)).length,
-    [tiles, cleared],
-  )
+  const remaining = tiles.length - cleared.size
 
   const start = useCallback(() => {
     if (!set) return
-    setTiles(buildTiles(set.terms))
+    const picked = sample(set.terms, Math.min(GRID_PAIRS, set.terms.length))
+    setCards(picked)
+    setTiles(buildTiles(picked))
     setCleared(new Set())
     setSelected(null)
     setWrongPair([])
@@ -83,7 +83,7 @@ export default function Match() {
 
   const pick = useCallback(
     (tile: Tile) => {
-      if (phase !== 'playing' || cleared.has(tile.termId) || wrongPair.length > 0) return
+      if (phase !== 'playing' || cleared.has(tile.key) || wrongPair.length > 0) return
       if (selected?.key === tile.key) {
         setSelected(null)
         return
@@ -92,12 +92,17 @@ export default function Match() {
         setSelected(tile)
         return
       }
-      if (selected.termId === tile.termId && selected.side !== tile.side) {
-        const next = new Set(cleared).add(tile.termId)
+      const [term, definition] = selected.side === 'term' ? [selected, tile] : [tile, selected]
+      const card =
+        selected.side !== tile.side &&
+        cards.find((c) => sameText(c.term, term.text) && sameText(c.definition, definition.text))
+      if (card) {
+        const next = new Set(cleared).add(tile.key).add(selected.key)
         setCleared(next)
+        setCards((left) => left.filter((c) => c !== card))
         setSelected(null)
         // The last pair ends the game, timed at the moment it was cleared.
-        if (next.size * 2 === tiles.length) void finish(elapsed)
+        if (next.size === tiles.length) void finish(elapsed)
         return
       }
       // Wrong pair: flash both, add a time penalty, then clear.
@@ -107,7 +112,7 @@ export default function Match() {
       setSelected(null)
       setTimeout(() => setWrongPair([]), 450)
     },
-    [cleared, elapsed, finish, penalize, phase, selected, tiles.length, wrongPair.length],
+    [cards, cleared, elapsed, finish, penalize, phase, selected, tiles.length, wrongPair.length],
   )
 
   if (loading) return <ModeLoading />
@@ -205,7 +210,7 @@ export default function Match() {
               </p>
               <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {tiles.map((tile) => {
-                  const isCleared = cleared.has(tile.termId)
+                  const isCleared = cleared.has(tile.key)
                   const isSelected = selected?.key === tile.key
                   const isWrong = wrongPair.includes(tile.key)
                   return (

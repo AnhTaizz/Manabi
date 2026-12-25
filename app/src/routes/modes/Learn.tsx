@@ -20,9 +20,9 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, questionKindForBox, tallyMastery } from '../../lib/scheduler'
-import { answerSide } from '../../lib/buildTest'
+import { answerSide, wrongChoices } from '../../lib/buildTest'
 import { answerOptions, grade, type Grade } from '../../lib/grade'
-import { sample, shuffle } from '../../lib/shuffle'
+import { shuffle } from '../../lib/shuffle'
 import { speak } from '../../lib/tts'
 import type { Progress, Term, TermId } from '../../lib/types'
 
@@ -47,12 +47,9 @@ function buildQuestions(
 ): Question[] {
   return round.map((term) => {
     const box = progress.get(term.id)?.box ?? 0
-    const kind = forceWritten ? 'written' : questionKindForBox(box)
-    const distractors = sample(
-      allTerms.filter((t) => t.id !== term.id),
-      3,
-    )
-    return { term, kind, choices: shuffle([term, ...distractors]) }
+    const wrong = wrongChoices(term, allTerms, 3)
+    const kind = forceWritten || wrong.length === 0 ? 'written' : questionKindForBox(box)
+    return { term, kind, choices: shuffle([term, ...wrong]) }
   })
 }
 

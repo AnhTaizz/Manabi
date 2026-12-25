@@ -21,6 +21,7 @@ import {
   DEFAULT_TEST_CONFIG,
   answerSide,
   buildTest,
+  interchangeable,
   sideText,
   totalWeight,
   type QuestionType,
@@ -164,7 +165,8 @@ export default function Test() {
       if (question.type === 'matching') {
         const results = new Map<string, boolean>()
         for (const pair of question.prompts) {
-          const ok = matches[`${question.id}:${pair.id}`] === pair.id
+          const picked = question.answers.find((a) => a.id === matches[`${question.id}:${pair.id}`])
+          const ok = picked !== undefined && interchangeable(picked, pair)
           results.set(pair.id, ok)
           if (ok) correct++
           await recordAnswer(id, pair.id, ok)
