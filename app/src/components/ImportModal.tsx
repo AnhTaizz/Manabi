@@ -70,6 +70,13 @@ function Radios<T extends string>({
   )
 }
 
+const LOOKS_LIKE = {
+  list: t.import.looksLikeList,
+  csv: t.import.looksLikeCsv,
+  fence: t.import.looksLikeFence,
+  romaji: t.import.looksLikeRomaji,
+}
+
 const PREVIEW_ROWS = 40
 const HELP_WHEN_FILLED = 'max-sm:hidden short:hidden'
 
@@ -146,9 +153,9 @@ export function ImportModal({
           >
             <span className="min-w-0 flex-1 basis-52">
               {tidied !== null
-                ? t.import.looksLikeList
+                ? LOOKS_LIKE[tidied.kind]
                 : undo !== null
-                  ? t.import.tidied(undo.dropped)
+                  ? t.import.tidied(undo.dropped, undo.romaji)
                   : t.import.missing(missing, preview.length)}
             </span>
             {tidied !== null ? (
@@ -156,7 +163,7 @@ export function ImportModal({
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  setUndo({ text, dropped: tidied.dropped })
+                  setUndo({ text, dropped: tidied.dropped, romaji: tidied.romaji })
                   setText(tidied.text)
                   setOptions(DEFAULT_IMPORT_OPTIONS)
                 }}

@@ -168,3 +168,9 @@ describe('diffChars in Vietnamese', () => {
     expect(diff.map((d) => d.ok)).toEqual([true, true, true, false])
   })
 })
+
+it('does not take romaji for the answer, also when it is the reading', () => {
+  const options = { lang: 'ja-JP', reading: 'gakkou' }
+  expect(grade('gakkou', '学校', true, options)).toBe('incorrect')
+  expect(grade('学校', '学校', true, options)).toBe('correct')
+})

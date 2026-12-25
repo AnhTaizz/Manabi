@@ -122,6 +122,21 @@ describe('EditSet', () => {
     expect(screen.getByRole('button', { name: 'Nhập 2 thẻ' })).toBeInTheDocument()
   })
 
+  it('offers to turn CSV and a table with romaji into cards, and says what it left out', async () => {
+    const user = userEvent.setup()
+    open('/create?import=1')
+    await paste(user, 'term,definition\n"run, running","chạy, đang chạy"\ndog,con chó')
+    expect(screen.getByText(/Có vẻ đây là bảng CSV/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Chuyển thành thẻ' }))
+    expect(screen.getByText('Đã chuyển thành thẻ và bỏ 1 dòng: “term,definition”.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nhập 2 thẻ' })).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Dữ liệu cần nhập'))
+    await paste(user, '学校\tがっこう\tgakkou\ttrường học\n駅\tえき\teki\tnhà ga')
+    await user.click(screen.getByRole('button', { name: 'Chuyển thành thẻ' }))
+    expect(screen.getByText('Đã chuyển thành thẻ. Cột romaji được bỏ vì đã có kana.')).toBeInTheDocument()
+    expect(screen.getByText('がっこう')).toBeInTheDocument()
+  })
+
   it('closes the dialog on Back and keeps what was pasted', async () => {
     const user = userEvent.setup()
     open('/create?import=1')
