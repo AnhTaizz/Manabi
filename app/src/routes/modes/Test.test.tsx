@@ -188,6 +188,24 @@ describe('Test', () => {
     for (const field of screen.getAllByLabelText(/câu trả lời cho câu/i)) expect(field).toHaveValue('')
   })
 
+  it('accepts either of two matching answers with the same words', async () => {
+    const definitions = ['x', 'x', 'c', 'd', 'e']
+    await seedSet({
+      terms: definitions.map((definition, i) => ({ id: `t${i}`, term: `w${i}`, definition, starred: false })),
+    })
+    const user = userEvent.setup()
+    render()
+    await screen.findByText(/thiết lập bài kiểm tra/i)
+    await onlyType(user, 'Nối cặp')
+    await user.click(screen.getByRole('button', { name: /bắt đầu làm bài/i }))
+    await screen.findByText('Câu 1')
+    // The twins crossed over, the others straight.
+    for (const [i, answer] of ['t1', 't0', 't2', 't3', 't4'].entries())
+      await user.selectOptions(screen.getByRole('combobox', { name: new RegExp(`w${i}`) }), answer)
+    await user.click(screen.getByRole('button', { name: /nộp bài/i }))
+    expect(await screen.findByText('100%')).toBeInTheDocument()
+  })
+
   it('has nothing to retry after a perfect test', async () => {
     const user = userEvent.setup()
     render()

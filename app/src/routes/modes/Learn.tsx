@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { ChoiceGrid } from '../../components/study/ChoiceGrid'
 import { WrittenAnswer } from '../../components/study/WrittenAnswer'
@@ -9,6 +10,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { spokenText } from '../../lib/reading'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
@@ -18,8 +20,9 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, questionKindForBox, tallyMastery } from '../../lib/scheduler'
-import { grade, type Grade } from '../../lib/grade'
-import { sample, shuffle } from '../../lib/shuffle'
+import { answerSide, wrongChoices } from '../../lib/buildTest'
+import { answerOptions, grade, type Grade } from '../../lib/grade'
+import { shuffle } from '../../lib/shuffle'
 import { speak } from '../../lib/tts'
 import type { Progress, Term, TermId } from '../../lib/types'
 
@@ -44,12 +47,9 @@ function buildQuestions(
 ): Question[] {
   return round.map((term) => {
     const box = progress.get(term.id)?.box ?? 0
-    const kind = forceWritten ? 'written' : questionKindForBox(box)
-    const distractors = sample(
-      allTerms.filter((t) => t.id !== term.id),
-      3,
-    )
-    return { term, kind, choices: shuffle([term, ...distractors]) }
+    const wrong = wrongChoices(term, allTerms, 3)
+    const kind = forceWritten || wrong.length === 0 ? 'written' : questionKindForBox(box)
+    return { term, kind, choices: shuffle([term, ...wrong]) }
   })
 }
 
@@ -243,7 +243,10 @@ export default function Learn() {
                       label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
-                        speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
+                        speak(
+                          spokenText(set, question.term, promptSide),
+                          promptSide === 'term' ? set.termLang : set.defLang,
+                        )
                       }
                     >
                       <IconSound width={18} height={18} />
@@ -275,8 +278,8 @@ export default function Learn() {
                           animate={{ opacity: 1 }}
                           className="mt-5 flex items-center justify-between gap-4"
                         >
+                          <div role="status" className="min-w-0">
                           <p
-                            role="status"
                             className={
                               'font-bold ' +
                               (answered.grade === 'correct' ? 'text-mint-ink' : 'text-coral-ink')
@@ -284,6 +287,8 @@ export default function Learn() {
                           >
                             {answered.grade === 'correct' ? t.common.correct : t.common.incorrect}
                           </p>
+                          <Reading set={set} term={question.term} />
+                          </div>
                           <Button autoFocus onClick={() => void advance()}>
                             {t.common.continue}{' '}
                             <span aria-hidden className="ml-1 opacity-60">
@@ -301,9 +306,17 @@ export default function Learn() {
                       lang={promptSide === 'term' ? set.defLang : set.termLang}
                       hint={t.common.pressEnter}
                       onSubmit={() =>
-                        void commit(grade(typed, expected, settings.typoTolerance))
+                        void commit(
+                          grade(
+                            typed,
+                            expected,
+                            settings.typoTolerance,
+                            answerOptions(set, question.term, answerSide(promptSide)),
+                          ),
+                        )
                       }
                       result={answered ? { grade: answered.grade, expected } : undefined}
+                      reading={<Reading set={set} term={question.term} />}
                       onOverride={() => void override()}
                       onContinue={() => void advance()}
                     />

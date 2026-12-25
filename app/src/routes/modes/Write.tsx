@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { WrittenAnswer } from '../../components/study/WrittenAnswer'
 import { ModeComplete, RoundSummary } from '../../components/study/RoundSummary'
@@ -8,6 +9,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Segmented, Toggle } from '../../components/ui/Toggle'
 import { IconSound, IconStar } from '../../components/ui/Icon'
+import { spokenText } from '../../lib/reading'
 import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useExitStudy } from '../../hooks/useExitStudy'
@@ -17,7 +19,8 @@ import { overrideAnswer, recordAnswer } from '../../store/progress'
 import { toggleStar } from '../../store/sets'
 import { useSettings } from '../../store/useSettings'
 import { buildRound, tallyMastery } from '../../lib/scheduler'
-import { grade, type Grade } from '../../lib/grade'
+import { answerSide } from '../../lib/buildTest'
+import { answerOptions, grade, type Grade } from '../../lib/grade'
 import { speak } from '../../lib/tts'
 import type { Term } from '../../lib/types'
 
@@ -85,16 +88,17 @@ export default function Write() {
   }, [cursor, queue.length, reloadProgress])
 
   const submit = useCallback(async () => {
-    if (!current) return
+    if (!current || !set) return
+    const options = answerOptions(set, current, answerSide(promptSide))
     if (retype) {
       // Copy-the-answer step: only a real match moves on.
-      if (grade(typed, expected, false) === 'correct') void nextQuestion()
+      if (grade(typed, expected, false, options) === 'correct') void nextQuestion()
       return
     }
-    const verdict = grade(typed, expected, settings.typoTolerance)
+    const verdict = grade(typed, expected, settings.typoTolerance, options)
     setResult(verdict)
     await recordAnswer(id, current.id, verdict !== 'incorrect')
-  }, [current, expected, id, nextQuestion, retype, settings.typoTolerance, typed])
+  }, [current, expected, id, nextQuestion, promptSide, retype, set, settings.typoTolerance, typed])
 
   const onContinue = useCallback(() => {
     // A miss makes you type the right answer once before moving on.
@@ -196,7 +200,10 @@ export default function Write() {
                       label={t.common.readAloud}
                       size="sm"
                       onClick={() =>
-                        speak(promptText, promptSide === 'term' ? set.termLang : set.defLang)
+                        speak(
+                          spokenText(set, current, promptSide),
+                          promptSide === 'term' ? set.termLang : set.defLang,
+                        )
                       }
                     >
                       <IconSound width={18} height={18} />
@@ -214,6 +221,7 @@ export default function Write() {
                     placeholder={retype ? t.write.retypePlaceholder : t.common.typeAnswer}
                     onSubmit={() => void submit()}
                     result={result ? { grade: result, expected } : undefined}
+                    reading={<Reading set={set} term={current} />}
                     onOverride={async () => {
                       await overrideAnswer(id, current.id, progress.get(current.id))
                       setResult('correct')

@@ -26,8 +26,12 @@ import { isComplete } from '../lib/complete'
 import { tallyMastery } from '../lib/scheduler'
 import { countAnswered, readTest } from '../lib/testSession'
 import { download, slugify, toCsv, toExport } from '../lib/exportSet'
+import { ReadingLine } from '../components/study/Reading'
+import { readingSide, spokenText } from '../lib/reading'
+import { useNoVoice } from '../hooks/useNoVoice'
+import { readDraft, readImport } from '../lib/draft'
 import { t } from '../i18n/vi'
-import { speak } from '../lib/tts'
+import { languageName, speak } from '../lib/tts'
 
 /** Tells the editor to go to the first card that needs a side. */
 const FILL_IN = { fillIn: true }
@@ -54,6 +58,12 @@ export default function SetDetail() {
 
   // The same check the test itself makes, so this never offers what it cannot open.
   const unfinished = useMemo(() => set && readTest(set.id, set.terms.filter(isComplete)), [set])
+
+  const unsaved = useMemo(
+    () => Boolean(set && (readDraft(set.id) || readImport(set.id)?.text.trim())),
+    [set],
+  )
+  const noVoice = useNoVoice(set?.termLang)
 
   const visibleTerms = useMemo(() => {
     if (!set) return []
@@ -205,6 +215,15 @@ export default function SetDetail() {
         </div>
       )}
 
+      {unsaved && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-indigo-soft px-4 py-1.5 text-sm font-semibold">
+          {t.set.unsavedEdit}
+          <ButtonLink to={`/set/${set.id}/edit`} variant="ghost" size="sm">
+            {t.set.resumeEdit}
+          </ButtonLink>
+        </div>
+      )}
+
       {unfinished && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-indigo-soft px-4 py-1.5 text-sm font-semibold">
           {t.set.unfinishedTest(countAnswered(unfinished), unfinished.questions.length)}
@@ -234,6 +253,12 @@ export default function SetDetail() {
           )}
         </div>
 
+        {noVoice && (
+          <p className="mt-3 text-[13px] text-[var(--oq-text-soft)]">
+            {t.set.noVoice(languageName(set.termLang))}
+          </p>
+        )}
+
         <ul className="mt-4 space-y-3">
           {visibleTerms.map((term) => (
             <li
@@ -242,6 +267,7 @@ export default function SetDetail() {
             >
               <span lang={set.termLang} className="min-w-0 whitespace-pre-line break-words text-[17px] font-semibold">
                 {term.term || <span className="text-lemon-ink">{t.import.noTerm}</span>}
+                {readingSide(set) === 'term' && <ReadingLine set={set} term={term} />}
               </span>
               <span
                 lang={set.defLang}
@@ -250,12 +276,13 @@ export default function SetDetail() {
                 {term.definition || (
                   <span className="font-semibold text-lemon-ink">{t.import.noDefinition}</span>
                 )}
+                {readingSide(set) === 'definition' && <ReadingLine set={set} term={term} />}
               </span>
               <span className="flex items-center gap-1 justify-self-end">
                 <IconButton
                   label={t.set.listen(term.term)}
                   size="sm"
-                  onClick={() => speak(term.term, set.termLang)}
+                  onClick={() => speak(spokenText(set, term, 'term'), set.termLang)}
                 >
                   <IconSound width={16} height={16} />
                 </IconButton>

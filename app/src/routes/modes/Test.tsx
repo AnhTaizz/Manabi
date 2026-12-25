@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
+import { Reading } from '../../components/study/Reading'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
@@ -20,14 +21,15 @@ import {
   DEFAULT_TEST_CONFIG,
   answerSide,
   buildTest,
+  interchangeable,
   sideText,
   totalWeight,
   type QuestionType,
   type TestConfig,
   type TestQuestion,
 } from '../../lib/buildTest'
-import { grade } from '../../lib/grade'
-import type { Term } from '../../lib/types'
+import { answerOptions, grade } from '../../lib/grade'
+import type { StudySet, Term } from '../../lib/types'
 
 type Answers = Record<string, string>
 /** Matching answers are keyed `${questionId}:${promptTermId}` -> answer term id. */
@@ -154,7 +156,7 @@ export default function Test() {
   }
 
   const submit = useCallback(async () => {
-    if (!questions) return
+    if (!questions || !set) return
     setAsking(null)
     const perQuestion: Marked['perQuestion'] = new Map()
     let correct = 0
@@ -163,7 +165,8 @@ export default function Test() {
       if (question.type === 'matching') {
         const results = new Map<string, boolean>()
         for (const pair of question.prompts) {
-          const ok = matches[`${question.id}:${pair.id}`] === pair.id
+          const picked = question.answers.find((a) => a.id === matches[`${question.id}:${pair.id}`])
+          const ok = picked !== undefined && interchangeable(picked, pair)
           results.set(pair.id, ok)
           if (ok) correct++
           await recordAnswer(id, pair.id, ok)
@@ -176,7 +179,10 @@ export default function Test() {
       let ok: boolean
       if (question.type === 'trueFalse') ok = given === String(question.isTrue)
       else if (question.type === 'choice') ok = given === question.term.id
-      else ok = grade(given, question.expected, settings.typoTolerance) !== 'incorrect'
+      else {
+        const options = answerOptions(set, question.term, answerSide(question.promptSide))
+        ok = grade(given, question.expected, settings.typoTolerance, options) !== 'incorrect'
+      }
 
       perQuestion.set(question.id, ok)
       if (ok) correct++
@@ -188,7 +194,7 @@ export default function Test() {
     await recordModeStats(id, 'test', { score })
     clearTest(id)
     setMarked({ correct, total, perQuestion })
-  }, [answers, id, matches, questions, settings.typoTolerance])
+  }, [answers, id, matches, questions, set, settings.typoTolerance])
 
   if (loading) return <ModeLoading />
   if (!set) return <NotFound />
@@ -232,6 +238,7 @@ export default function Test() {
             questions={questions}
             answers={answers}
             matches={matches}
+            set={set}
             wrongCount={wrongTerms.length}
             onRetryWrong={retryWrong}
             onRetake={abandon}
@@ -569,6 +576,7 @@ function missedTerms(questions: readonly TestQuestion[], marked: Marked): Term[]
 }
 
 function Results({
+  set,
   marked,
   questions,
   answers,
@@ -582,6 +590,7 @@ function Results({
   questions: TestQuestion[]
   answers: Answers
   matches: Matches
+  set: StudySet
   wrongCount: number
   onRetryWrong: () => void
   onRetake: () => void
@@ -678,6 +687,7 @@ function Results({
             return (
               <ReviewCard key={question.id} index={index} ok={ok}>
                 <p className="mt-1 font-semibold">{question.prompt}</p>
+                <Reading set={set} term={question.term} />
                 {question.type === 'trueFalse' && (
                   <p className="mt-1 text-sm text-[var(--oq-text-soft)]">{question.shown}</p>
                 )}

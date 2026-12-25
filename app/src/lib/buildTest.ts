@@ -1,4 +1,4 @@
-import { sample, shuffle } from './shuffle'
+import { shuffle } from './shuffle'
 import type { Term } from './types'
 
 export type QuestionType = 'written' | 'choice' | 'trueFalse' | 'matching'
@@ -74,6 +74,34 @@ function sides(term: Term, promptSide: TestConfig['promptSide']) {
     : { prompt: term.definition, expected: term.term }
 }
 
+/** The same words on screen, whatever the spacing, case or Unicode form. */
+export function sameText(a: string, b: string): boolean {
+  const plain = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  return plain(a) === plain(b)
+}
+
+/**
+ * Whether one card answers for another: they share a side, so nobody could
+ * tell which of the two was meant.
+ */
+export const interchangeable = (a: Term, b: Term) =>
+  a.id === b.id || sameText(a.term, b.term) || sameText(a.definition, b.definition)
+
+/** Wrong choices for a card: none that is right as well, and no two alike. */
+export function wrongChoices(
+  term: Term,
+  pool: readonly Term[],
+  count: number,
+  rng?: () => number,
+): Term[] {
+  const chosen: Term[] = []
+  for (const other of shuffle(pool, rng)) {
+    if (chosen.length === count) break
+    if (![term, ...chosen].some((taken) => interchangeable(taken, other))) chosen.push(other)
+  }
+  return chosen
+}
+
 /**
  * Builds an exam from a set. Question types are spread evenly across the
  * enabled kinds, and each term is used at most once so the same card never
@@ -116,7 +144,10 @@ export function buildTest(
     const { prompt, expected } = sides(term, config.promptSide)
     const id = `q${index}-${term.id}`
 
-    switch (type) {
+    const wrong = type === 'choice' ? wrongChoices(term, wider, 3, rng) : []
+
+    // With nothing left to choose from, the card is asked in writing.
+    switch (type === 'choice' && wrong.length === 0 ? 'written' : type) {
       case 'written':
         questions.push({
           type: 'written',
@@ -129,11 +160,6 @@ export function buildTest(
         break
 
       case 'choice': {
-        const distractors = sample(
-          wider.filter((t) => t.id !== term.id),
-          3,
-          rng,
-        )
         questions.push({
           type: 'choice',
           id,
@@ -141,18 +167,14 @@ export function buildTest(
           prompt,
           expected,
           promptSide: config.promptSide,
-          choices: shuffle([term, ...distractors], rng),
+          choices: shuffle([term, ...wrong], rng),
         })
         break
       }
 
       case 'trueFalse': {
         const isTrue = rng() < 0.5
-        const other = sample(
-          wider.filter((t) => t.id !== term.id),
-          1,
-          rng,
-        )[0]
+        const [other] = wrongChoices(term, wider, 1, rng)
         const shown = isTrue || !other ? expected : sides(other, config.promptSide).expected
         questions.push({
           type: 'trueFalse',

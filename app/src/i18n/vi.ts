@@ -24,6 +24,7 @@ export const t = {
     backToSet: 'Về bộ thẻ',
     term: 'Thuật ngữ',
     definition: 'Định nghĩa',
+    reading: 'Cách đọc',
     cards,
     sets,
     readAloud: 'Đọc thành tiếng',
@@ -129,6 +130,9 @@ export const t = {
     useLanguage: (language: string) => `Đổi sang ${language}`,
     termPlaceholder: 'Nhập thuật ngữ',
     definitionPlaceholder: 'Nhập định nghĩa',
+    addReadings: 'Thêm cách đọc',
+    readingPlaceholder: 'Kana hoặc phiên âm (không bắt buộc)',
+    readingN: (n: number) => `Cách đọc ${n}`,
     termN: (n: number) => `Thuật ngữ ${n}`,
     definitionN: (n: number) => `Định nghĩa ${n}`,
     dragHint: 'Kéo để đổi thứ tự',
@@ -145,7 +149,7 @@ export const t = {
   import: {
     title: 'Nhập dữ liệu',
     intro:
-      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào.',
+      'Mỗi dòng là một thẻ: thuật ngữ, dấu phân tách, rồi định nghĩa. Bảng chép từ Excel hoặc Google Sheets đã có sẵn dấu tab, chỉ cần dán vào. Bảng ba cột có kana hoặc phiên âm sẽ được nhận làm cách đọc.',
     aiSummary: 'Lấy danh sách từ ChatGPT hoặc Claude',
     aiBody: 'Thêm câu này vào cuối yêu cầu của bạn, rồi chép kết quả vào ô bên dưới:',
     aiPrompt:
@@ -205,6 +209,10 @@ export const t = {
     fillIn: 'Bổ sung',
     unfinishedTest: (n: number, total: number) => `Bài kiểm tra đang làm dở: ${n}/${total} câu`,
     resumeTest: 'Làm tiếp',
+    unsavedEdit: 'Bạn còn nội dung soạn dở chưa lưu cho bộ thẻ này.',
+    resumeEdit: 'Soạn tiếp',
+    noVoice: (language: string) =>
+      `Máy này chưa có giọng đọc ${language}, nút nghe có thể đọc sai hoặc im lặng.`,
     study: 'Học',
     games: 'Trò chơi',
     cardsHeading: 'Các thẻ trong bộ',
@@ -250,6 +258,7 @@ export const t = {
     write: 'Viết đáp án',
     yourAnswer: 'Câu trả lời của bạn',
     almost: 'Gần đúng, xem lại chính tả',
+    reading: 'Cách đọc:',
     correctAnswer: 'Đáp án đúng',
     iWasRight: 'Tôi trả lời đúng',
     submit: 'Trả lời',
@@ -312,6 +321,8 @@ export const t = {
   spell: {
     options: 'Tùy chọn Nghe và viết',
     noSpeech: 'Trình duyệt này không đọc được thành tiếng nên chữ sẽ hiện thay cho âm thanh.',
+    noVoice: (language: string) =>
+      `Máy này chưa có giọng đọc ${language} nên chữ sẽ hiện thay cho âm thanh. Bạn có thể cài thêm giọng đọc trong phần ngôn ngữ của máy.`,
     perfect: 'Bạn viết đúng tất cả',
     finished: 'Xong một lượt',
     score: (correct: number, total: number) => `Viết đúng ${correct}/${total} thẻ.`,
@@ -332,6 +343,8 @@ export const t = {
     fast: 'Nhanh',
     autoRead: 'Tự động đọc',
     autoReadHint: 'Tắt để viết theo gợi ý bằng chữ',
+    kanjiOnly: 'Phải viết đúng kanji',
+    kanjiOnlyHint: 'Chỉ gõ kana sẽ không được tính đúng cho từ có kanji',
   },
 
   test: {

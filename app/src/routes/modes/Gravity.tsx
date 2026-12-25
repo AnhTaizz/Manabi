@@ -12,7 +12,8 @@ import { useStudySet } from '../../hooks/useStudySet'
 import { useAsync } from '../../hooks/useAsync'
 import { loadModeStats, recordAnswer, recordModeStats } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
-import { grade } from '../../lib/grade'
+import { answerSide } from '../../lib/buildTest'
+import { answerOptions, grade } from '../../lib/grade'
 import { formatNumber } from '../../lib/format'
 import { shuffle } from '../../lib/shuffle'
 import {
@@ -142,9 +143,10 @@ export default function Gravity() {
   }, [phase, falling?.term.id])
 
   const submit = useCallback(async () => {
-    if (!falling || phase !== 'playing') return
+    if (!falling || !set || phase !== 'playing') return
+    const options = answerOptions(set, falling.term, answerSide(promptSide))
     const expected = promptSide === 'term' ? falling.term.definition : falling.term.term
-    if (grade(typed, expected, settings.typoTolerance) === 'incorrect') return
+    if (grade(typed, expected, settings.typoTolerance, options) === 'incorrect') return
 
     const nextScore = score + pointsFor(level, falling.progress)
     const nextAnswered = answeredCount + 1
@@ -164,6 +166,7 @@ export default function Gravity() {
     promptSide,
     queue,
     score,
+    set,
     settings.typoTolerance,
     spawn,
     typed,

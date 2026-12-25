@@ -1,6 +1,43 @@
 # Trạng thái Manabi
 
-**MNB-005 (ôn câu sai, lọc kết hợp, thống kê theo chương và môn) đã xong trên nhánh `feat/mnb-005-review-stats`, chờ chủ dự án duyệt.** Chưa push, chưa merge, chưa deploy. Campaign 01 (MNB-003 và MNB-004) đã merge vào `main` (`03795cf`, PR #2). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+**MNB-006 (chấm theo ngôn ngữ, ô cách đọc, giọng đọc) đã xong trên nhánh `feat/mnb-006-english-japanese`, chờ chủ dự án duyệt.** Chưa push, chưa merge, chưa deploy. MNB-005 đã merge vào `main` (`58a999a`, PR #3). Lộ trình xem [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## MNB-006, ngày 2026-12-25
+
+Yêu cầu đã duyệt ở [prompts/MNB-006.md](prompts/MNB-006.md).
+
+- **Chấm tiếng Việt:** dấu được tính. "ma" cho "má", "nghỉ" cho "nghĩ" là sai; "trường hoc" cho "trường học" chỉ được nhắc khi bật bỏ qua lỗi gõ. "hòa" và "hoà" được coi là một; "toàn" không còn được tính đúng cho "an toàn".
+- **Chấm tiếng Nhật:** không bỏ qua lỗi kana; hiểu （）, 【】, 「、」 và chữ toàn khổ. Tiếng Anh giữ như cũ.
+- **Cách đọc:** ô không bắt buộc cho mỗi thẻ, nhập được từ bảng ba cột, hiện sau khi trả lời hoặc lật thẻ, tìm kiếm được, có trong sao lưu, chia sẻ, JSON và CSV. Gõ kana được tính đúng cho kanji; Nghe và viết có lựa chọn "Phải viết đúng kanji".
+- **Phương án không trùng:** Học và Kiểm tra không còn đưa ra hai phương án giống nhau hoặc cùng đúng. Ghép cặp và câu nối cặp nhận một trong hai thẻ giống chữ.
+- **Giọng đọc:** báo khi máy không có giọng của ngôn ngữ thuật ngữ; thẻ tiếng Nhật có cách đọc thì đọc theo kana.
+- **Việc tồn đọng:** trang bộ thẻ báo khi còn nội dung soạn dở; cảnh báo nhập dữ liệu luôn trong tầm nhìn ở `844×200`.
+
+**Dữ liệu:** thêm trường không bắt buộc `reading` và cài đặt `kanjiOnly`, không tăng phiên bản database. Đã thử qua lại với bản `main` trên Chrome: mở dữ liệu cũ, khôi phục tệp cũ, quay về bản `main` đều được. Riêng bản `main` khi khôi phục tệp sao lưu mới sẽ bỏ mất cách đọc.
+
+**Test cũ đã đổi:** một assertion trong `parseImport.test.ts`. Bảng có cột kana trước đây bị dồn vào định nghĩa ("がっこう · Trường học"), giờ kana vào ô cách đọc. Cách dồn cũ vẫn giữ và vẫn có test cho các cột khác.
+
+**File chính:** `lib/grade.ts`, `lib/reading.ts`, `lib/buildTest.ts`, `lib/parseImport.ts`, `lib/tts.ts`, `lib/backup.ts`, `lib/shareLink.ts`, `lib/exportSet.ts`, `lib/testSession.ts`, `store/sets.ts`, `components/study/` (`Reading`, `WrittenAnswer`), `components/ui/Modal.tsx`, `components/ImportModal.tsx`, `hooks/useNoVoice.ts`, `routes/` (`EditSet`, `SetDetail`, `SharedSet`, các chế độ trong `modes/`), `i18n/vi.ts` (đều trong `app/src/`), cùng `app/e2e/language.mjs` và các tệp test.
+
+Kết quả trên commit mã `1bdde37`:
+
+| Kiểm tra | Kết quả | Chi tiết |
+|---|---|---|
+| `npx oxlint --deny-warnings`, `npx tsc -b`, `npx vite build` | Đạt | 0 cảnh báo lint |
+| `npx vitest run --shard=1/2` và `2/2`, `--maxWorkers=2` | Đạt | 432/432 test, 52 tệp |
+| `node tools/browser.mjs` (journey, persistence, modes, flows, share, mobile) | Đạt | 6/6 nhóm, chạy lần lượt |
+| `node tools/sample-browser.mjs`, `node tools/verify.mjs --samples-only` | Đạt | |
+| `node app/e2e/exam.mjs` | Đạt | 7/7 kịch bản |
+| `node app/e2e/language.mjs` (mới) | Đạt | 6/6 kịch bản |
+| Dữ liệu và sao lưu qua lại với bản `main` trên Chrome | Đạt | Chạy trước commit `1bdde37`, commit này chỉ đổi bố cục hộp thoại |
+
+**Đã gặp khi kiểm tra:** nhóm `mobile` hỏng một lần vì cảnh báo ghim cố định che ô nhập ở `844×200`; đã sửa ở `1bdde37` và chạy lại toàn bộ. Một lượt test đơn vị trước đó có bốn test quá giờ khi máy chạy song song build và Chrome; chạy riêng thì đạt.
+
+**Chưa chạy:** iPhone và Android thật, bàn phím tiếng Nhật thật, giọng đọc thật (test dùng giọng giả lập), trình đọc màn hình, phóng to 200%.
+
+**Còn lại (Low):** cột romaji khi dán ba cột không được nhận là cách đọc; hai thẻ cùng thuật ngữ khác nghĩa thì gõ nghĩa của thẻ kia vẫn bị tính sai.
+
+**Thử nhanh:** trong `app/` chạy `npm.cmd run build` rồi `npm.cmd run preview`. Tạo bộ thẻ, dán bảng ba cột (ví dụ 学校, がっこう, Trường học), vào Luyện viết, đổi "Trả lời bằng" sang Thuật ngữ rồi gõ がっこう.
 
 ## MNB-005, ngày 2026-12-25
 

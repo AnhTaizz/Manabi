@@ -99,7 +99,7 @@ export function Modal({
              * overlay's safe-area padding, so the cap accounts for the notch
              * and the home indicator without repeating the arithmetic.
              */
-            className={`relative flex max-h-full w-full ${width} flex-col oq-card oq-shadow-lg overflow-hidden tiny:overflow-y-auto outline-none`}
+            className={`relative flex max-h-full w-full ${width} flex-col oq-card oq-shadow-lg overflow-hidden tiny:overflow-y-auto tiny:scroll-pb-20 outline-none`}
             initial={{ opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
@@ -114,12 +114,16 @@ export function Modal({
               </header>
             )}
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 short:py-3 tiny:flex-none tiny:overflow-visible">{children}</div>
-            {notice && <div className="shrink-0">{notice}</div>}
-            {footer && (
-              <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)] px-6 py-4 short:pb-2.5 short:pt-1.5 tiny:sticky tiny:bottom-0">
-                {footer}
-              </footer>
-            )}
+            {/* Where the whole dialog scrolls the notice stays in view too, beside the
+                buttons: above them it covered the field being typed in. */}
+            <div className="shrink-0 bg-[var(--oq-surface)] tiny:sticky tiny:bottom-0 tiny:flex">
+              {notice && <div className="tiny:grid tiny:min-w-0 tiny:flex-1">{notice}</div>}
+              {footer && (
+                <footer className="flex flex-wrap justify-end tiny:ml-auto gap-3 border-t border-[var(--oq-line)] bg-[var(--oq-surface)] px-6 py-4 short:pb-2.5 short:pt-1.5">
+                  {footer}
+                </footer>
+              )}
+            </div>
           </motion.div>
         </div>
       )}

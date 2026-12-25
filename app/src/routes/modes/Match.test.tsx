@@ -53,6 +53,32 @@ describe('Match', () => {
     expect(await screen.findByText(/còn 10 ô/i)).toBeInTheDocument()
   })
 
+  it('lets either of two tiles with the same words be picked', async () => {
+    const terms = [
+      ['cat', 'con mèo'],
+      ['kitty', 'con mèo'],
+      ['bank', 'ngân hàng'],
+      ['bank', 'bờ sông'],
+    ].map(([term, definition], i) => ({ id: `t${i}`, term, definition, starred: false }))
+    await seedSet({ terms })
+    const user = userEvent.setup()
+    render()
+    await startGame(user)
+    await screen.findByText(/còn 8 ô/i)
+    const tile = (name: string, n = 0) => screen.getAllByRole('button', { name })[n]
+
+    // Whichever card each tile came from, one order or the other crosses them.
+    await user.click(tile('cat'))
+    await user.click(tile('con mèo', 1))
+    await user.click(tile('kitty'))
+    await user.click(screen.getAllByRole('button', { name: 'con mèo' }).find((b) => !b.hasAttribute('disabled'))!)
+    await user.click(tile('bank', 1))
+    await user.click(tile('ngân hàng'))
+    await user.click(screen.getAllByRole('button', { name: 'bank' }).find((b) => !b.hasAttribute('disabled'))!)
+    await user.click(tile('bờ sông'))
+    await waitFor(async () => expect((await loadModeStats('set-1')).get('match')).toBeDefined())
+  })
+
   it('does not clear a mismatched pair', async () => {
     const user = userEvent.setup()
     render()

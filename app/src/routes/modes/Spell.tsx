@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import clsx from 'clsx'
 import { ModeChrome, ModeLoading, NotEnoughTerms } from '../../components/study/ModeChrome'
+import { Reading } from '../../components/study/Reading'
 import { ModeComplete } from '../../components/study/RoundSummary'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -12,12 +13,14 @@ import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useKeyboard } from '../../hooks/useKeyboard'
 import { useExitStudy } from '../../hooks/useExitStudy'
+import { useNoVoice } from '../../hooks/useNoVoice'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
-import { diffChars, grade } from '../../lib/grade'
+import { answerOptions, diffChars, grade } from '../../lib/grade'
+import { spokenText } from '../../lib/reading'
 import { shuffle } from '../../lib/shuffle'
-import { speak, ttsSupported } from '../../lib/tts'
+import { languageName, speak, ttsSupported } from '../../lib/tts'
 import type { Term } from '../../lib/types'
 
 type Phase = 'listening' | 'correct' | 'wrong'
@@ -42,6 +45,8 @@ export default function Spell() {
   const current = queue[cursor]
   const answer = current ? (spellSide === 'term' ? current.term : current.definition) : ''
   const lang = set ? (spellSide === 'term' ? set.termLang : set.defLang) : 'en-US'
+  const noVoice = useNoVoice(lang)
+  const silent = noVoice || !ttsSupported()
   const finished = queue.length > 0 && cursor >= queue.length
 
   useEffect(() => {
@@ -52,8 +57,8 @@ export default function Spell() {
   }, [set, queue.length])
 
   const say = useCallback(() => {
-    if (answer) speak(answer, lang, rate)
-  }, [answer, lang, rate])
+    if (set && current) speak(spokenText(set, current, spellSide), lang, rate)
+  }, [current, lang, rate, set, spellSide])
 
   // Read each new prompt automatically.
   useEffect(() => {
@@ -62,7 +67,7 @@ export default function Spell() {
     inputRef.current?.focus()
   }, [answer, phase, say, settings.ttsEnabled])
 
-  const diff = useMemo(() => diffChars(typed, answer), [typed, answer])
+  const diff = useMemo(() => diffChars(typed, answer, lang), [typed, answer, lang])
 
   const advance = useCallback(() => {
     setTyped('')
@@ -71,8 +76,11 @@ export default function Spell() {
   }, [])
 
   const submit = useCallback(async () => {
-    if (!current || phase !== 'listening') return
-    const verdict = grade(typed, answer, false)
+    if (!current || !set || phase !== 'listening') return
+    const verdict = grade(typed, answer, false, {
+      ...answerOptions(set, current, spellSide),
+      kanjiOnly: settings.kanjiOnly,
+    })
     if (verdict === 'correct') {
       setPhase('correct')
       setCorrectCount((n) => n + 1)
@@ -83,7 +91,7 @@ export default function Spell() {
       setMissed((m) => (m.some((t) => t.id === current.id) ? m : [...m, current]))
       await recordAnswer(id, current.id, false)
     }
-  }, [advance, answer, current, id, phase, typed])
+  }, [advance, answer, current, id, phase, set, settings.kanjiOnly, spellSide, typed])
 
   useKeyboard({ Enter: advance }, phase === 'wrong' && !optionsOpen)
 
@@ -113,9 +121,9 @@ export default function Spell() {
       onSettings={() => setOptionsOpen(true)}
     >
       <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-4 py-8 sm:px-6">
-        {!ttsSupported() && (
+        {silent && (
           <p className="mb-6 rounded-lg bg-lemon-soft px-4 py-3 text-sm font-semibold text-lemon-ink">
-            {t.spell.noSpeech}
+            {noVoice ? t.spell.noVoice(languageName(lang)) : t.spell.noSpeech}
           </p>
         )}
 
@@ -174,7 +182,7 @@ export default function Spell() {
                   <p className="mt-4 text-xs text-[var(--oq-text-faint)]">
                     {t.spell.replayHint}
                   </p>
-                  {!ttsSupported() && (
+                  {silent && (
                     <p lang={lang} className="mt-4 text-xl font-semibold wrap-anywhere">
                       {answer}
                     </p>
@@ -248,6 +256,7 @@ export default function Spell() {
                     <p lang={lang} className="mt-1 text-lg font-semibold">
                       {answer}
                     </p>
+                    <Reading set={set} term={current} />
                     <Button autoFocus className="mt-4" onClick={advance}>
                       {t.common.continue}{' '}
                       <span aria-hidden className="ml-1 opacity-60">
@@ -306,6 +315,14 @@ export default function Spell() {
             checked={settings.ttsEnabled}
             onChange={(ttsEnabled) => void update({ ttsEnabled })}
           />
+          {lang.startsWith('ja') && (
+            <Toggle
+              label={t.spell.kanjiOnly}
+              hint={t.spell.kanjiOnlyHint}
+              checked={settings.kanjiOnly === true}
+              onChange={(kanjiOnly) => void update({ kanjiOnly })}
+            />
+          )}
         </div>
       </Modal>
     </ModeChrome>

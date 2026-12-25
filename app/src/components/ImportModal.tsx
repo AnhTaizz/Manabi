@@ -210,7 +210,7 @@ export function ImportModal({
       </details>
       <Textarea
         rows={7}
-        className="short:h-28"
+        className="short:h-28 tiny:h-20"
         value={text}
         onChange={(e) => {
           setText(e.target.value)
@@ -271,7 +271,12 @@ export function ImportModal({
                 }
               >
                 {term.term ? (
-                  <span className="truncate font-semibold">{term.term}</span>
+                  <span className="truncate font-semibold">
+                    {term.term}
+                    {term.reading && (
+                      <span className="ml-2 font-normal text-[var(--oq-text-soft)]">{term.reading}</span>
+                    )}
+                  </span>
                 ) : (
                   <span className="font-semibold text-lemon-ink">{t.import.noTerm}</span>
                 )}
