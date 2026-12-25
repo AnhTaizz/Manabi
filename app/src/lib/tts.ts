@@ -28,6 +28,26 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   )
 }
 
+/**
+ * No voice for this language, so it would be read with the sounds of another or
+ * not at all. An empty list says nothing: some browsers never fill it in.
+ */
+export function voiceMissing(lang: string): boolean {
+  if (!ttsSupported()) return false
+  const voice = pickVoice(lang)
+  return voices.length > 0 && voice === undefined
+}
+
+export function onVoicesChanged(listener: () => void): () => void {
+  if (!ttsSupported()) return () => {}
+  const changed = () => {
+    loadVoices()
+    listener()
+  }
+  window.speechSynthesis.addEventListener?.('voiceschanged', changed)
+  return () => window.speechSynthesis.removeEventListener?.('voiceschanged', changed)
+}
+
 export function speak(text: string, lang = 'en-US', rate = 1): void {
   if (!ttsSupported() || !text.trim()) return
   window.speechSynthesis.cancel()
@@ -46,3 +66,9 @@ export function stopSpeaking(): void {
 export const LANGUAGES: Array<{ code: string; label: string }> = Object.entries(t.languages).map(
   ([code, label]) => ({ code, label }),
 )
+
+/** "tiếng Nhật", for the middle of a sentence. */
+export function languageName(code: string): string {
+  const label = LANGUAGES.find((language) => language.code === code)?.label ?? code
+  return label.replace(/^Tiếng/, 'tiếng')
+}

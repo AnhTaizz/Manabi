@@ -209,6 +209,10 @@ export const t = {
     fillIn: 'Bổ sung',
     unfinishedTest: (n: number, total: number) => `Bài kiểm tra đang làm dở: ${n}/${total} câu`,
     resumeTest: 'Làm tiếp',
+    unsavedEdit: 'Bạn còn nội dung soạn dở chưa lưu cho bộ thẻ này.',
+    resumeEdit: 'Soạn tiếp',
+    noVoice: (language: string) =>
+      `Máy này chưa có giọng đọc ${language}, nút nghe có thể đọc sai hoặc im lặng.`,
     study: 'Học',
     games: 'Trò chơi',
     cardsHeading: 'Các thẻ trong bộ',
@@ -317,6 +321,8 @@ export const t = {
   spell: {
     options: 'Tùy chọn Nghe và viết',
     noSpeech: 'Trình duyệt này không đọc được thành tiếng nên chữ sẽ hiện thay cho âm thanh.',
+    noVoice: (language: string) =>
+      `Máy này chưa có giọng đọc ${language} nên chữ sẽ hiện thay cho âm thanh. Bạn có thể cài thêm giọng đọc trong phần ngôn ngữ của máy.`,
     perfect: 'Bạn viết đúng tất cả',
     finished: 'Xong một lượt',
     score: (correct: number, total: number) => `Viết đúng ${correct}/${total} thẻ.`,

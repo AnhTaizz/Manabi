@@ -13,13 +13,14 @@ import { t } from '../../i18n/vi'
 import NotFound from '../NotFound'
 import { useKeyboard } from '../../hooks/useKeyboard'
 import { useExitStudy } from '../../hooks/useExitStudy'
+import { useNoVoice } from '../../hooks/useNoVoice'
 import { useStudySet } from '../../hooks/useStudySet'
 import { recordAnswer } from '../../store/progress'
 import { useSettings } from '../../store/useSettings'
 import { answerOptions, diffChars, grade } from '../../lib/grade'
 import { spokenText } from '../../lib/reading'
 import { shuffle } from '../../lib/shuffle'
-import { speak, ttsSupported } from '../../lib/tts'
+import { languageName, speak, ttsSupported } from '../../lib/tts'
 import type { Term } from '../../lib/types'
 
 type Phase = 'listening' | 'correct' | 'wrong'
@@ -44,6 +45,8 @@ export default function Spell() {
   const current = queue[cursor]
   const answer = current ? (spellSide === 'term' ? current.term : current.definition) : ''
   const lang = set ? (spellSide === 'term' ? set.termLang : set.defLang) : 'en-US'
+  const noVoice = useNoVoice(lang)
+  const silent = noVoice || !ttsSupported()
   const finished = queue.length > 0 && cursor >= queue.length
 
   useEffect(() => {
@@ -118,9 +121,9 @@ export default function Spell() {
       onSettings={() => setOptionsOpen(true)}
     >
       <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-4 py-8 sm:px-6">
-        {!ttsSupported() && (
+        {silent && (
           <p className="mb-6 rounded-lg bg-lemon-soft px-4 py-3 text-sm font-semibold text-lemon-ink">
-            {t.spell.noSpeech}
+            {noVoice ? t.spell.noVoice(languageName(lang)) : t.spell.noSpeech}
           </p>
         )}
 
@@ -179,7 +182,7 @@ export default function Spell() {
                   <p className="mt-4 text-xs text-[var(--oq-text-faint)]">
                     {t.spell.replayHint}
                   </p>
-                  {!ttsSupported() && (
+                  {silent && (
                     <p lang={lang} className="mt-4 text-xl font-semibold wrap-anywhere">
                       {answer}
                     </p>
